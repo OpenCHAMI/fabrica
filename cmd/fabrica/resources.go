@@ -4,8 +4,8 @@
 
 package main
 
-// This file implements the resource-import logic used by
-// `fabrica add resources <path-to-structs>`.
+// This file implements the shared resource-import logic used by
+// `fabrica add resources <path-to-structs>` and `fabrica create`.
 //
 // It discovers resources from a directory of hand-written struct files and, for
 // each one, runs the equivalent of `fabrica add resource <Name>` and merges the
