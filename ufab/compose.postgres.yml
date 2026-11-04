@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Generic docker compose file for a Fabrica service backed by PostgreSQL.
+# Rendered and run by the `ufab` tool, which supplies the variables below.
+# The service reaches postgres via the compose service name "postgres".
+services:
+  postgres:
+    image: ${UFAB_POSTGRES_IMAGE:-postgres:16-alpine}
+    container_name: ${UFAB_NAME:-ufab-service}-postgres
+    environment:
+      POSTGRES_USER: ${UFAB_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${UFAB_PG_PASSWORD:-postgres}
+      POSTGRES_DB: ${UFAB_PG_DB:-ufab}
+    ports:
+      - "${UFAB_PG_PORT:-5432}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${UFAB_PG_USER:-postgres}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  service:
+    image: ${UFAB_IMAGE:-ufab-service}
+    container_name: ${UFAB_NAME:-ufab-service}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${UFAB_PORT:-8080}:8080"
+    command: ["serve", "--port", "8080", "--database-url", "${UFAB_DATABASE_URL:-postgres://postgres:postgres@postgres:5432/ufab?sslmode=disable}"]
+    restart: unless-stopped
+
+volumes:
+  data:

@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-.PHONY: help build test test-install-script test-integration test-all lint clean install install-release run docker-build docker-run
+.PHONY: help build build-ufab test test-install-script test-integration test-all lint clean install install-release run docker-build docker-run
 
 # Variables
 BINARY_NAME=fabrica
@@ -40,6 +40,12 @@ build: ## Build the application
 	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/fabrica
 ifneq ($(GOEXE),)
 	cp bin/$(BINARY_NAME) bin/$(BINARY_NAME)$(GOEXE)
+endif
+
+build-ufab: ## Build the ufab test helper (bin/ufab)
+	$(GO) build $(GOFLAGS) -ldflags "-X main.serviceVersion=$(VERSION) -X main.serviceCommit=$(COMMIT) -X main.serviceDate=$(DATE)" -o bin/ufab ./ufab
+ifneq ($(GOEXE),)
+	cp bin/ufab bin/ufab$(GOEXE)
 endif
 
 test: ## Run tests

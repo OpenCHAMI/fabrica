@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Generic docker compose file for a Fabrica service backed by SQLite.
+# Rendered and run by the `ufab` tool, which supplies the variables below.
+services:
+  service:
+    image: ${UFAB_IMAGE:-ufab-service}
+    container_name: ${UFAB_NAME:-ufab-service}
+    ports:
+      - "${UFAB_PORT:-8080}:8080"
+    command: ["serve", "--port", "8080", "--database-url", "${UFAB_DATABASE_URL:-file:/data/service.db?_fk=1}"]
+    volumes:
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  data:
