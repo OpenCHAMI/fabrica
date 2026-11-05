@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-.PHONY: help build build-ufab test test-install-script test-integration test-all lint clean install install-release run docker-build docker-run
+.PHONY: help build build-ufab test test-install-script test-integration test-services test-all lint clean install install-release run docker-build docker-run
 
 # Variables
 BINARY_NAME=fabrica
@@ -56,6 +56,14 @@ test-install-script: ## Run deterministic offline tests for the POSIX release in
 
 test-integration: ## Run integration tests
 	cd test/integration && $(GO) test $(GOFLAGS) ./...
+
+SERVICES ?= $(patsubst test/services/%/Makefile,%,$(wildcard test/services/*/Makefile))
+
+test-services: ## Generate, run (ufab/docker), and test each service under test/services
+	@for example in $(SERVICES); do \
+		echo "== service: $$example =="; \
+		$(MAKE) -C test/services/$$example test || exit $$?; \
+	done
 
 test-all: test test-install-script test-integration ## Run all tests (unit + installer + integration)
 
