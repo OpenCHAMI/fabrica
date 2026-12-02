@@ -12,6 +12,7 @@ with [testify](https://github.com/stretchr/testify).
 
 | Directory | Example |
 | --- | --- |
+| [basic-crud](basic-crud) | [01-basic-crud](../../examples/01-basic-crud) |
 | [core](core) | Node ([03-fru-service](../../examples/03-fru-service) `FRUSpec`) and User ([12-storage-annotations](../../examples/12-storage-annotations) `UserSpec`, without annotations), generated with file, sqlite, and postgres storage and tested with one shared suite |
 
 ## Requirements
@@ -33,6 +34,11 @@ service is up.
 
 Running `go test ./...` in this directory without `FABRICA_EXAMPLE_URL` set
 skips the tests.
+
+### basic-crud
+
+Run the basic CRUD suite with `make -C test/services/basic-crud test` from the
+repository root. Its default port is 18081; set `PORT` to change it.
 
 ### core
 
