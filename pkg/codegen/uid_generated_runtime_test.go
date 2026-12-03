@@ -191,7 +191,7 @@ func TestUIDDefaultGeneratedWorkflow(t *testing.T) {
 			for _, args := range commands {
 				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
-				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generated UID workflow go %v: %v\n%s", args, err, output)
 				}

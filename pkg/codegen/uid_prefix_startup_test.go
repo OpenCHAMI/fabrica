@@ -142,7 +142,7 @@ func TestStartupPrefixAudit(t *testing.T) {
 	for _, args := range [][]string{{"mod", "tidy"}, {"test", "-count=1", "."}} {
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 		}

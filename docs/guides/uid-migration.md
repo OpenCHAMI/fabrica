@@ -59,22 +59,22 @@ reject legacy stored identities or rewrite the registration map at startup.
 ## Regenerate and validate
 
 First update the service's Fabrica runtime dependency to the intended version
-and select Go 1.26.10 while the module targets that toolchain. For local release
+and select Go 1.26.11 while the module targets that toolchain. For local release
 validation, build the generator in its checkout:
 
 ```sh
-GOTOOLCHAIN=go1.26.10 go build -o ./bin/fabrica ./cmd/fabrica
+GOTOOLCHAIN=go1.26.11 go build -o ./bin/fabrica ./cmd/fabrica
 ```
 
 Then, in a disposable service checkout, use that binary and runtime source:
 
 ```sh
-GOTOOLCHAIN=go1.26.10 go mod edit -go=1.26.10
-GOTOOLCHAIN=go1.26.10 go mod edit -replace=github.com/openchami/fabrica=/absolute/path/to/fabrica
-GOTOOLCHAIN=go1.26.10 /absolute/path/to/fabrica/bin/fabrica generate --fabrica-source /absolute/path/to/fabrica
-GOTOOLCHAIN=go1.26.10 go mod tidy
-GOTOOLCHAIN=go1.26.10 go build ./...
-GOTOOLCHAIN=go1.26.10 go test ./...
+GOTOOLCHAIN=go1.26.11 go mod edit -go=1.26.11
+GOTOOLCHAIN=go1.26.11 go mod edit -replace=github.com/openchami/fabrica=/absolute/path/to/fabrica
+GOTOOLCHAIN=go1.26.11 /absolute/path/to/fabrica/bin/fabrica generate --fabrica-source /absolute/path/to/fabrica
+GOTOOLCHAIN=go1.26.11 go mod tidy
+GOTOOLCHAIN=go1.26.11 go build ./...
+GOTOOLCHAIN=go1.26.11 go test ./...
 git diff --check
 ```
 
@@ -132,11 +132,11 @@ it is not an application-wide rollback switch.
 From the Fabrica checkout:
 
 ```sh
-GOTOOLCHAIN=go1.26.10 go test -race ./pkg/resource ./pkg/uid ./pkg/storage ./pkg/events -count=1
-GOTOOLCHAIN=go1.26.10 go test ./pkg/codegen -run '^TestUIDDefaultGeneratedWorkflow$' -count=1
-GOTOOLCHAIN=go1.26.10 go test ./cmd/fabrica ./internal/config ./pkg/codegen -count=1
-GOTOOLCHAIN=go1.26.10 go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
-GOTOOLCHAIN=go1.26.10 go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
+GOTOOLCHAIN=go1.26.11 go test -race ./pkg/resource ./pkg/uid ./pkg/storage ./pkg/events -count=1
+GOTOOLCHAIN=go1.26.11 go test ./pkg/codegen -run '^TestUIDDefaultGeneratedWorkflow$' -count=1
+GOTOOLCHAIN=go1.26.11 go test ./cmd/fabrica ./internal/config ./pkg/codegen -count=1
+GOTOOLCHAIN=go1.26.11 go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
+GOTOOLCHAIN=go1.26.11 go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
 ```
 
 The generated workflow builds actual Go and CLI clients and exercises them

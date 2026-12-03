@@ -70,7 +70,7 @@ func TestGeneratedReadHandlersExecuteConditionalRequests(t *testing.T) {
 	}
 	cmd := exec.Command("go", "test", "-race", "-count=1", "./...")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("execute generated handlers: %v\n%s", err, output)
@@ -84,7 +84,7 @@ func TestGeneratedReadHandlersExecuteConditionalRequests(t *testing.T) {
 	}
 	cmd = exec.Command("go", "test", "-race", "-count=1", "-run", "^(TestDisabledConditionalModePreservesCustomMutations|TestSnapshotBookkeepingRejectsStaleResource)$", "./...")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("execute conditional-disabled handlers: %v\n%s", err, output)
 	}
@@ -112,7 +112,7 @@ func TestGeneratedReadHandlersExecuteConditionalRequests(t *testing.T) {
 	}
 	cmd = exec.Command("go", "test", "-race", "-count=1", "./...")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("execute handwritten custom-storage handlers: %v\n%s", err, output)
 	}

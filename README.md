@@ -379,21 +379,21 @@ make test
 An explicit environment or Make command-line setting takes precedence:
 
 ```bash
-GOTOOLCHAIN=go1.26.10 make test
+GOTOOLCHAIN=go1.26.11 make test
 make test GOTOOLCHAIN=auto
 ```
 
 For direct `go` commands, select the toolchain explicitly:
 
 ```bash
-GOTOOLCHAIN=go1.26.10 go test ./pkg/codegen
-GOTOOLCHAIN=go1.26.10 go build -o ./bin/fabrica ./cmd/fabrica
+GOTOOLCHAIN=go1.26.11 go test ./pkg/codegen
+GOTOOLCHAIN=go1.26.11 go build -o ./bin/fabrica ./cmd/fabrica
 ```
 
 Or select it for all subsequent Go commands in the current shell:
 
 ```bash
-export GOTOOLCHAIN=go1.26.10
+export GOTOOLCHAIN=go1.26.11
 go test ./pkg/codegen
 go build -o ./bin/fabrica ./cmd/fabrica
 ```
