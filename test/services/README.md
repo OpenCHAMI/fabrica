@@ -13,6 +13,7 @@ with [testify](https://github.com/stretchr/testify).
 | Directory | Example |
 | --- | --- |
 | [core](core) | Node ([03-fru-service](../../examples/03-fru-service) `FRUSpec`) and User ([12-storage-annotations](../../examples/12-storage-annotations) `UserSpec`, without annotations), generated with file, sqlite, and postgres storage and tested with one shared suite |
+| [storage-annotations](storage-annotations) | [12-storage-annotations](../../examples/12-storage-annotations) `UserSpec` with storage annotations, tested with sqlite or postgres |
 
 ## Requirements
 
@@ -58,6 +59,29 @@ compiler); set `BUILD_IN_DOCKER=1` to build it in a `golang:<ver>-bookworm`
 container instead. The suite is grouped into service, CRUD, patch, status,
 validation, and conditional-request (ETag/If-Match) tests; see the package doc
 in `suite_test.go`.
+
+### storage-annotations
+
+[storage-annotations](storage-annotations) tests defaults, uniqueness,
+immutability, and sensitive password storage. Annotation support is under
+development, so these tests are expected to fail until that work lands.
+
+```sh
+cd test/services/storage-annotations
+make test                 # generate + up + test-only + down
+make test DB=postgres     # use postgres instead of sqlite
+
+make generate
+make up
+make test-only
+make down
+```
+
+The default service port is `PORT=18080`; `PG_PORT=15433` is used for
+postgres. SQLite requires a Linux C toolchain; set `BUILD_IN_DOCKER=1` to
+build its server in a container instead. Use the same `DB` and other settings
+for each step when running them separately. `TEST_FLAGS` controls the Go test
+arguments, and `NAME` overrides the fabrun container name.
 
 ## Adding a service test
 
