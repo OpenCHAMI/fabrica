@@ -21,7 +21,7 @@ func TestGeneratedClientPathSegments(t *testing.T) {
 	files := map[string]string{
 		"go.mod": fmt.Sprintf(`module example.com/clientpaths
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/openchami/fabrica v0.0.0
@@ -90,7 +90,7 @@ type BootConfig struct {
 	for _, args := range [][]string{{"mod", "tidy"}, {"test", "-race", "-count=1", "."}} {
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("generated client go %v: %v\n%s", args, err, output)

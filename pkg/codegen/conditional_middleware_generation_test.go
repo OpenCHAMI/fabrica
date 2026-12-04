@@ -25,7 +25,7 @@ func TestGeneratedConditionalMiddlewareBehavior(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	writeConditionalFixtureFile(t, dir, "go.mod", "module example.com/conditionalfixture\n\ngo 1.26.10\n")
+	writeConditionalFixtureFile(t, dir, "go.mod", "module example.com/conditionalfixture\n\ngo 1.26.11\n")
 	writeConditionalFixtureFile(t, dir, "conditional_generated.go", generated.String())
 	writeConditionalFixtureFile(t, dir, "conditional_generated_test.go", generatedConditionalBehaviorTest)
 

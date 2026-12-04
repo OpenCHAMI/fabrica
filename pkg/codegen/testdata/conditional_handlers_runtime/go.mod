@@ -4,7 +4,7 @@
 
 module example.com/test
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/go-chi/chi/v5 v5.0.0

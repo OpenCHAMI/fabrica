@@ -40,7 +40,7 @@ func TestRevisionGeneratedService(t *testing.T) {
 			}
 			writeServiceFixture("go.mod", []byte(fmt.Sprintf(`module example.com/revisionservice
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/openchami/fabrica v0.0.0
@@ -113,7 +113,7 @@ func TestMutableCommandsRemainAvailable(t *testing.T) {
 			for _, args := range [][]string{{"mod", "tidy"}, {"test", "-race", "-count=1", "./..."}} {
 				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
-				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.10")
+				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generated %s service: go %v: %v\n%s", name, args, err, output)
 				}
