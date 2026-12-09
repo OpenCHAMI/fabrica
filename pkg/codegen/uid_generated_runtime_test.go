@@ -7,6 +7,7 @@ package codegen
 import (
 	_ "embed"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -188,8 +189,9 @@ func TestUIDDefaultGeneratedWorkflow(t *testing.T) {
 				commands = append([][]string{{"run", "-mod=mod", "entgo.io/ent/cmd/ent", "generate", "./internal/storage/ent/schema"}}, commands...)
 			}
 			for _, args := range commands {
-				cmd := fixtureGoCommand(args...)
+				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generated UID workflow go %v: %v\n%s", args, err, output)
 				}

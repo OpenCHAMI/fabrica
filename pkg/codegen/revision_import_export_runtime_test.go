@@ -6,6 +6,7 @@ package codegen
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -25,8 +26,9 @@ func TestRevisionImportExportGeneratedRuntimeFailsClosed(t *testing.T) {
 
 	writeRevisionImportExportFixture(t, dir)
 	for _, args := range [][]string{{"mod", "tidy"}, {"test", "-count=1", "./..."}} {
-		cmd := fixtureGoCommand(args...)
+		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("execute generated import/export go %v: %v\n%s", args, err, output)
@@ -52,8 +54,9 @@ func TestRevisionImportExportGeneratedAllRevisionCompiles(t *testing.T) {
 
 	writeRevisionImportExportFixture(t, dir)
 	for _, args := range [][]string{{"mod", "tidy"}, {"test", "-run", "^$", "-count=1", "./..."}} {
-		cmd := fixtureGoCommand(args...)
+		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("compile all-revision generated import/export go %v: %v\n%s", args, err, output)
@@ -66,7 +69,7 @@ func writeRevisionImportExportFixture(t *testing.T, dir string) {
 	files := map[string]string{
 		"go.mod": `module example.com/revisions
 
-go ` + repositoryGoVersion(t) + `
+go 1.26.11
 
 require (
 	github.com/spf13/cobra v1.10.2
@@ -93,7 +96,8 @@ var nodes = map[string]*v1.Node{}
 type NodeQuery struct{}
 
 func Querynodes(context.Context) *NodeQuery { return &NodeQuery{} }
-func (*NodeQuery) All(context.Context) ([]*v1.Node, error) {
+func (*NodeQuery) All(ctx context.Context) ([]*v1.Node, error) { return LoadAllNodes(ctx) }
+func LoadAllNodes(context.Context) ([]*v1.Node, error) {
 	result := make([]*v1.Node, 0, len(nodes))
 	for _, node := range nodes { result = append(result, node) }
 	return result, nil

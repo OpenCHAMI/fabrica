@@ -7,31 +7,34 @@ package storage
 
 import (
 	"context"
+ "encoding/json"
+ "fmt"
 	{{if .EntAdapter.HasDurationFields}}
 	"time"
 	{{end}}
 
 	"{{.ModulePath}}/internal/storage/ent"
 	ent{{toLower .Name}} "{{.ModulePath}}/internal/storage/ent/{{toLower .Name}}"
-	{{if .Config.VersioningEnabled}}"github.com/openchami/fabrica/pkg/fabrica"{{else}}"github.com/openchami/fabrica/pkg/resource"{{end}}
+ entresource "{{.ModulePath}}/internal/storage/ent/resource"
+ fabricaStorage "github.com/openchami/fabrica/pkg/storage"
+	{{if .IsVersioned}}"github.com/openchami/fabrica/pkg/fabrica"{{else}}"github.com/openchami/fabrica/pkg/resource"{{end}}
 	"{{.Package}}"
 )
 
 // ToEnt{{.Name}} converts a Fabrica {{.Name}} resource to an Ent {{.Name}} entity.
 // This adapter maps the resource envelope to dedicated table fields.
 func ToEnt{{.Name}}(ctx context.Context, client *ent.Client, resource *{{.PackageAlias}}.{{.Name}}) (*ent.{{.Name}}Create, error) {
+	envelope, err := marshal{{.Name}}Envelope(resource)
+    if err != nil { return nil, err }
 	create := client.{{.Name}}.Create().
-		SetUID(resource.Metadata.UID).
+		SetEnvelope(envelope).
+ SetUID(resource.Metadata.UID).
 		SetName(resource.Metadata.Name).
 		SetAPIVersion(resource.APIVersion).
 		SetKind(resource.Kind).
 		SetCreatedAt(resource.Metadata.CreatedAt).
 		SetUpdatedAt(resource.Metadata.UpdatedAt).
-		{{if $.Config.VersioningEnabled}}
-		SetResourceVersion(resource.Metadata.ResourceVersion)
-		{{else}}
 		SetResourceVersion("1")
-		{{end}}
 
 	{{if .Metadata.Namespace}}
 	if resource.Metadata.Namespace != "" {
@@ -46,10 +49,11 @@ func ToEnt{{.Name}}(ctx context.Context, client *ent.Client, resource *{{.Packag
 	{{if $fieldAnnots}}
 	{{if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 	// {{.Name}} field will be hashed by Ent hook
-	create = create.Set{{.Name}}(resource.Spec.{{.Name}})
+    {{if .Required}}create = create.Set{{entFieldName .}}(resource.Spec.{{.Name}}){{else}}
+    if resource.Spec.{{.Name}}!="" {create = create.Set{{entFieldName .}}(resource.Spec.{{.Name}})}{{end}}
 	{{else if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "encrypted")}}
 	// {{.Name}} field - encryption handled by Ent hook (TODO: Phase 5+)
-	create = create.Set{{.Name}}(resource.Spec.{{.Name}})
+	create = create.Set{{entFieldName .}}(resource.Spec.{{.Name}})
 	{{else}}
 	{{if .Required}}
 	create = create.{{entSetter .}}({{entSetExpr . $specExpr}})
@@ -78,7 +82,7 @@ func ToEnt{{.Name}}(ctx context.Context, client *ent.Client, resource *{{.Packag
 // This adapter maps dedicated table fields back to the resource envelope.
 func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAlias}}.{{.Name}}, error) {
 	resource := &{{.PackageAlias}}.{{.Name}}{
-		{{if $.Config.VersioningEnabled}}
+		{{if $.IsVersioned}}
 		APIVersion: entity.APIVersion,
 		Kind:       entity.Kind,
 		Metadata: fabrica.Metadata{
@@ -86,7 +90,6 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 			UID:             entity.UID,
 			CreatedAt:       entity.CreatedAt,
 			UpdatedAt:       entity.UpdatedAt,
-			ResourceVersion: entity.ResourceVersion,
 			Labels:          make(map[string]string),
 			Annotations:     make(map[string]string),
 		},
@@ -112,6 +115,17 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 	}
 	{{end}}
 
+	if len(entity.Envelope) > 0 {
+        if err := json.Unmarshal(entity.Envelope, resource); err != nil { return nil, fmt.Errorf("decode {{.Name}} envelope: %w",err) }
+    }
+    // Identity columns remain authoritative, including legacy rows with no envelope.
+    resource.APIVersion = entity.APIVersion
+    resource.Kind = entity.Kind
+    resource.Metadata.UID = entity.UID
+    resource.Metadata.Name = entity.Name
+    resource.Metadata.CreatedAt = entity.CreatedAt
+    resource.Metadata.UpdatedAt = entity.UpdatedAt
+
 	// Map entity fields to Spec fields
 	resource.Spec = {{.PackageAlias}}.{{.Name}}Spec{
 		{{range .SpecFields}}
@@ -120,15 +134,15 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 		{{if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 		// {{.Name}}: Hashed field - cannot retrieve plaintext
 		// Users must compare via bcrypt.CompareHashAndPassword
-		{{.Name}}: entity.{{.Name}},
+		{{.Name}}: entity.{{entFieldName .}},
 		{{else if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "encrypted")}}
 		// {{.Name}}: Encrypted field - decryption handled here (TODO: Phase 5+)
-		{{.Name}}: entity.{{.Name}},
+		{{.Name}}: entity.{{entFieldName .}},
 		{{else}}
-		{{.Name}}: {{resourceSetExpr . (printf "entity.%s" .Name)}},
+		{{.Name}}: {{resourceSetExpr . (printf "entity.%s" (entFieldName .))}},
 		{{end}}
 		{{else}}
-		{{.Name}}: {{resourceSetExpr . (printf "entity.%s" .Name)}},
+		{{.Name}}: {{resourceSetExpr . (printf "entity.%s" (entFieldName .))}},
 		{{end}}
 		{{end}}
 	}
@@ -139,13 +153,13 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 // Update{{.Name}}FromResource updates an Ent {{.Name}} entity from a Fabrica resource.
 // This is used for PATCH/PUT operations, respecting immutable field constraints.
 func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}UpdateOne, resource *{{.PackageAlias}}.{{.Name}}) error {
+	envelope, err := marshal{{.Name}}Envelope(resource)
+    if err != nil { return err }
 	update = update.
+		SetEnvelope(envelope).
+		SetName(resource.Metadata.Name).
 		SetUpdatedAt(resource.Metadata.UpdatedAt).
-		{{if $.Config.VersioningEnabled}}
-		SetResourceVersion(resource.Metadata.ResourceVersion)
-		{{else}}
 		SetResourceVersion("1")
-		{{end}}
 
 	// Update mutable Spec fields only
 	{{range .SpecFields}}
@@ -157,13 +171,15 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 	{{else if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 	// {{.Name}} field - hash update will be handled by Ent hook
 	if resource.Spec.{{.Name}} != "" {
-		update = update.Set{{.Name}}(resource.Spec.{{.Name}})
+        old,err:=update.Mutation().Old{{entFieldName .}}(ctx)
+        if err!=nil {return err}
+        if resource.Spec.{{.Name}} != old {update = update.Set{{entFieldName .}}(resource.Spec.{{.Name}})}
 	}
 	{{else if eq .EntType "time_ptr"}}
 	if resource.Spec.{{.Name}} == nil {
-		update = update.Clear{{.Name}}()
+		update = update.Clear{{entFieldName .}}()
 	} else {
-		update = update.Set{{.Name}}(*resource.Spec.{{.Name}})
+		update = update.Set{{entFieldName .}}(*resource.Spec.{{.Name}})
 	}
 	{{else}}
 	update = update.{{entSetter .}}({{entSetExpr . $specExpr}})
@@ -172,9 +188,9 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 	// {{.Name}} (no immutability constraint)
 	{{if eq .EntType "time_ptr"}}
 	if resource.Spec.{{.Name}} == nil {
-		update = update.Clear{{.Name}}()
+		update = update.Clear{{entFieldName .}}()
 	} else {
-		update = update.Set{{.Name}}(*resource.Spec.{{.Name}})
+		update = update.Set{{entFieldName .}}(*resource.Spec.{{.Name}})
 	}
 	{{else}}
 	update = update.{{entSetter .}}({{entSetExpr . $specExpr}})
@@ -187,7 +203,8 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 
 // Query{{.Name}}ByName queries a {{.Name}} by name and optional namespace.
 func Query{{.Name}}ByName(ctx context.Context, client *ent.Client, name string, namespace string) (*ent.{{.Name}}, error) {
-	query := client.{{.Name}}.Query().
+	if err:=check{{.Name}}Layout(ctx,client);err!=nil {return nil,err}
+ query := client.{{.Name}}.Query().
 		Where(ent{{toLower .Name}}.NameEQ(name))
 
 	{{if .Metadata.Namespace}}
@@ -201,7 +218,8 @@ func Query{{.Name}}ByName(ctx context.Context, client *ent.Client, name string, 
 
 // List{{.Name}}s lists all {{.Name}} resources, optionally filtered by namespace.
 func List{{.Name}}s(ctx context.Context, client *ent.Client, namespace string) ([]*ent.{{.Name}}, error) {
-	query := client.{{.Name}}.Query()
+	if err:=check{{.Name}}Layout(ctx,client);err!=nil {return nil,err}
+ query := client.{{.Name}}.Query()
 
 	{{if .Metadata.Namespace}}
 	if namespace != "" {
@@ -214,8 +232,29 @@ func List{{.Name}}s(ctx context.Context, client *ent.Client, namespace string) (
 
 // Delete{{.Name}}ByUID deletes a {{.Name}} by UID.
 func Delete{{.Name}}ByUID(ctx context.Context, client *ent.Client, uid string) error {
-	_, err := client.{{.Name}}.Delete().
-		Where(ent{{toLower .Name}}.UIDEQ(uid)).
-		Exec(ctx)
+    if err:=check{{.Name}}Layout(ctx,client);err!=nil {return err}
+    count,err:=client.{{.Name}}.Delete().Where(ent{{toLower .Name}}.UIDEQ(uid)).Exec(ctx)
+    if err==nil && count==0 {return fabricaStorage.ErrNotFound}
 	return err
+}
+
+// marshal{{.Name}}Envelope persists metadata, status and other envelope fields.
+// Spec must never be copied here: doing so would retain plaintext credentials
+// alongside their hashed dedicated columns.
+func marshal{{.Name}}Envelope(resource *{{.PackageAlias}}.{{.Name}}) (json.RawMessage,error) {
+    data,err:=json.Marshal(resource)
+    if err!=nil {return nil,fmt.Errorf("encode {{.Name}} envelope: %w",err)}
+    var envelope map[string]json.RawMessage
+    if err=json.Unmarshal(data,&envelope);err!=nil {return nil,err}
+    delete(envelope,"spec")
+    delete(envelope,"Spec")
+    return json.Marshal(envelope)
+}
+
+func check{{.Name}}Layout(ctx context.Context,client *ent.Client) error {
+    if client==nil {return fmt.Errorf("ent client not initialized")}
+    exists,err:=client.Resource.Query().Where(entresource.KindEQ("{{.Name}}")).Exist(ctx)
+    if err!=nil {return err}
+    if exists {return fmt.Errorf("{{.Name}}: %w",fabricaStorage.ErrDedicatedMigrationRequired)}
+    return nil
 }

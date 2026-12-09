@@ -196,12 +196,13 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 func writeMappedTypesModule(t *testing.T, repoRoot string, dir string) {
 	t.Helper()
 	repoRoot = filepath.Clean(filepath.Join(repoRoot, "..", ".."))
-	goMod := []byte("module github.com/openchami/fabrica\n\ngo " + repositoryGoVersion(t) + "\n\nrequire (\n\tentgo.io/ent v0.14.5\n\tgithub.com/mattn/go-sqlite3 v1.14.32\n\tgithub.com/google/uuid v1.6.0\n\tgo.jetify.com/typeid/v2 v2.0.0-alpha.3\n)\n")
+	goMod := []byte("module github.com/openchami/fabrica\n\ngo 1.26.11\n\nrequire (\n\tentgo.io/ent v0.14.5\n\tgithub.com/mattn/go-sqlite3 v1.14.32\n\tgithub.com/google/uuid v1.6.0\n\tgo.jetify.com/typeid/v2 v2.0.0-alpha.3\n)\n")
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), goMod, 0o644); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
 	copyDir(t, filepath.Join(repoRoot, "pkg", "resource"), filepath.Join(dir, "pkg", "resource"))
 	copyDir(t, filepath.Join(repoRoot, "pkg", "uid"), filepath.Join(dir, "pkg", "uid"))
+	copyDir(t, filepath.Join(repoRoot, "pkg", "storage"), filepath.Join(dir, "pkg", "storage"))
 	copyDir(t, filepath.Join(repoRoot, "pkg", "codegen", "testfixtures"), filepath.Join(dir, "pkg", "codegen", "testfixtures"))
 }
 
@@ -212,6 +213,7 @@ func writeMappedTypesRoundTripTest(t *testing.T, dir string) {
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -265,6 +267,10 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 		},
 	}
 
+	token.Metadata.Labels = map[string]string{"team":"compute"}
+    token.Metadata.Annotations = map[string]string{"note":"keep"}
+    token.Status = map[string]interface{}{"phase":"ready"}
+    token.SchemaVersion = "1.2"
 	created, err := ToEntMappedToken(ctx, client, token)
 	if err != nil {
 		t.Fatalf("ToEntMappedToken: %v", err)
@@ -281,6 +287,10 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromEntMappedToken: %v", err)
 	}
+	if !reflect.DeepEqual(got.Metadata.Labels,token.Metadata.Labels) || !reflect.DeepEqual(got.Metadata.Annotations,token.Metadata.Annotations) || !reflect.DeepEqual(got.Status,token.Status) || got.SchemaVersion != token.SchemaVersion { t.Fatalf("envelope lost: %#v",got) }
+    var stored map[string]interface{}
+    if err:=json.Unmarshal(entity.Envelope,&stored);err!=nil {t.Fatal(err)}
+    if _,ok:=stored["spec"];ok {t.Fatal("Spec duplicated into envelope")}
 	if got.Spec.TTL != token.Spec.TTL {
 		t.Fatalf("roundtrip TTL = %v, want %v", got.Spec.TTL, token.Spec.TTL)
 	}
@@ -317,8 +327,8 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if updated.TTL != int64(5*time.Minute) {
 		t.Fatalf("updated TTL = %d, want %d", updated.TTL, int64(5*time.Minute))
 	}
-	if updated.ConsumedAt == nil || !updated.ConsumedAt.Equal(updatedConsumedAt) {
-		t.Fatalf("updated ConsumedAt = %v, want %v", updated.ConsumedAt, updatedConsumedAt)
+	if updated.ExpiryInstant == nil || !updated.ExpiryInstant.Equal(updatedConsumedAt) {
+		t.Fatalf("updated ConsumedAt = %v, want %v", updated.ExpiryInstant, updatedConsumedAt)
 	}
 
 	token.Spec.ConsumedAt = nil
@@ -333,8 +343,8 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query cleared token: %v", err)
 	}
-	if cleared.ConsumedAt != nil {
-		t.Fatalf("cleared ConsumedAt = %v, want nil", cleared.ConsumedAt)
+	if cleared.ExpiryInstant != nil {
+		t.Fatalf("cleared ConsumedAt = %v, want nil", cleared.ExpiryInstant)
 	}
 }
 
@@ -417,9 +427,6 @@ func TestGeneratedDedicatedAdapterAliasTypesRoundTrip(t *testing.T) {
 func runInDir(t *testing.T, dir string, name string, args ...string) {
 	t.Helper()
 	cmd := exec.Command(name, args...)
-	if name == "go" {
-		cmd = fixtureGoCommand(args...)
-	}
 	cmd.Dir = dir
 	output, err := cmd.CombinedOutput()
 	if err != nil {
