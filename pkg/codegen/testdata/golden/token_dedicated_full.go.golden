@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -42,13 +43,17 @@ func (GoldenToken) Fields() []ent.Field {
 			Comment("Unique identifier"),
 
 		field.String("name").
-			NotEmpty().
+			Default("").
 			MaxLen(253).
 			Comment("Human-readable name"),
 
 		field.String("namespace").
 			Optional().
 			Comment("Namespace for multi-tenancy"),
+
+		// Preserve the full API envelope except Spec, whose values live only in
+		// their dedicated columns (including hashed credentials).
+		field.JSON("envelope", json.RawMessage{}).Optional(),
 
 		// Resource metadata
 		field.String("api_version").

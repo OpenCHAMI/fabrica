@@ -291,10 +291,10 @@ in their user-owned files. Their existing create-once behavior is unchanged.
 
 ## Acceptance checks in the Fabrica checkout
 
-Use Go 1.26.10 to run the independent feature and backend/migration scenarios:
+Use Go 1.26.11 to run the independent feature and backend/migration scenarios:
 
 ```sh
-GOTOOLCHAIN=go1.26.10 go test ./cmd/fabrica -run 'TestFeatureLoader(IndependentAcceptance|BackendDatasetTransitions|LegacyExplicitAdoption)$' -count=1
+GOTOOLCHAIN=go1.26.11 go test ./cmd/fabrica -run 'TestFeatureLoader(IndependentAcceptance|BackendDatasetTransitions|LegacyExplicitAdoption)$' -count=1
 ```
 
 These tests build the CLI from the checkout and invoke it by absolute path with

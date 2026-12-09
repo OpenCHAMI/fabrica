@@ -123,7 +123,8 @@ shared-codec TypeID generation/parsing round trip under Go 1.26.10.
 These snapshots use Fabrica v0.4.13 with Go 1.26.10 in boot-service and
 Fabrica v0.4.10 with Go 1.26.5 in metadata-service. Both services need their
 runtime dependency upgraded to obtain the new default; metadata-service also
-needs its selected toolchain/module requirements aligned with Go 1.26.10.
+needs its selected toolchain/module requirements aligned with the current
+Fabrica module.
 Generated create handlers call `GenerateUIDForResource`, so those creation
 paths pick up the new format after the runtime upgrade.
 

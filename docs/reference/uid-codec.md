@@ -65,9 +65,9 @@ import the TypeID implementation directly.
 Run the focused checks under the repository's selected toolchain:
 
 ```sh
-GOTOOLCHAIN=go1.26.10 go test -race ./pkg/uid ./pkg/resource -count=1
-GOTOOLCHAIN=go1.26.10 go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
-GOTOOLCHAIN=go1.26.10 go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
+GOTOOLCHAIN=go1.26.11 go test -race ./pkg/uid ./pkg/resource -count=1
+GOTOOLCHAIN=go1.26.11 go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
+GOTOOLCHAIN=go1.26.11 go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
 ```
 
 For the registered prefix audit and enforced generator preflight, see
