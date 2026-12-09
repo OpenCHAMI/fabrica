@@ -171,6 +171,19 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	aliasAnnots.Fields["SequenceNumber"] = annotations.NewFieldAnnotations("SequenceNumber")
 	aliasAnnots.Fields["Weight"] = annotations.NewFieldAnnotations("Weight")
 	gen.SetResourceAnnotations("AliasToken", aliasAnnots)
+	if err := gen.RegisterResource(&testfixtures.ReservedToken{}); err != nil {
+		t.Fatalf("RegisterResource ReservedToken failed: %v", err)
+	}
+	reservedAnnots := annotations.NewResourceAnnotations()
+	reservedAnnots.IsResource = true
+	reservedAnnots.StorageMode = annotations.StorageModeDedicated
+	reservedAnnots.Fields["ID"] = &annotations.FieldAnnotations{FieldName: "ID", Unique: true, Index: &annotations.IndexConfig{Type: annotations.IndexTypeBTree}}
+	reservedAnnots.Fields["Secret"] = &annotations.FieldAnnotations{FieldName: "Secret", Storage: &annotations.StorageConfig{
+		Type: annotations.StorageTypeHashed,
+		Hash: &annotations.HashConfig{Algorithm: annotations.HashAlgorithmSHA256},
+	}}
+	reservedAnnots.Indexes = []*annotations.CompositeIndex{{Fields: []string{"Name", "Kind"}, Unique: true, Type: annotations.IndexTypeBTree}}
+	gen.SetResourceAnnotations("ReservedToken", reservedAnnots)
 
 	if err := gen.GenerateEntSchemas(); err != nil {
 		t.Fatalf("GenerateEntSchemas failed: %v", err)
@@ -213,6 +226,8 @@ func writeMappedTypesRoundTripTest(t *testing.T, dir string) {
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"testing"
@@ -221,6 +236,8 @@ import (
 	"github.com/openchami/fabrica/internal/storage/ent"
 	"github.com/openchami/fabrica/internal/storage/ent/aliastoken"
 	"github.com/openchami/fabrica/internal/storage/ent/mappedtoken"
+	"github.com/openchami/fabrica/internal/storage/ent/reservedtoken"
+	_ "github.com/openchami/fabrica/internal/storage/ent/runtime"
 	"github.com/openchami/fabrica/pkg/codegen/testfixtures"
 	"github.com/openchami/fabrica/pkg/resource"
 	_ "github.com/mattn/go-sqlite3"
@@ -416,6 +433,84 @@ func TestGeneratedDedicatedAdapterAliasTypesRoundTrip(t *testing.T) {
 	}
 	if got.Spec != token.Spec {
 		t.Fatalf("updated alias spec = %#v, want %#v", got.Spec, token.Spec)
+	}
+}
+
+func TestGeneratedDedicatedAdapterReservedNamesRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	client, err := ent.Open("sqlite3", "file:reserved?mode=memory&cache=shared&_fk=1")
+	if err != nil {
+		t.Fatalf("open ent client: %v", err)
+	}
+	defer client.Close()
+	if err := client.Schema.Create(ctx); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+
+	now := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	newToken := func(uid, id, name string) *testfixtures.ReservedToken {
+		return &testfixtures.ReservedToken{
+			Resource: resource.Resource{
+				APIVersion: "v1",
+				Kind:       "ReservedToken",
+				Metadata:   resource.Metadata{Name: "meta-" + uid, UID: uid, CreatedAt: now, UpdatedAt: now},
+			},
+			Spec: testfixtures.ReservedTokenSpec{ID: id, Name: name, Kind: "Node", Secret: "plain"},
+		}
+	}
+	save := func(token *testfixtures.ReservedToken) (*ent.ReservedToken, error) {
+		create, err := ToEntReservedToken(ctx, client, token)
+		if err != nil {
+			t.Fatalf("ToEntReservedToken: %v", err)
+		}
+		return create.Save(ctx)
+	}
+
+	token := newToken("res-1", "x1000c0s0b0n0", "spec-name")
+	entity, err := save(token)
+	if err != nil {
+		t.Fatalf("save reserved token: %v", err)
+	}
+	sum := sha256.Sum256([]byte("plain"))
+	if entity.SpecID != token.Spec.ID || entity.SpecName != token.Spec.Name || entity.SpecKind != token.Spec.Kind || entity.SpecUID != hex.EncodeToString(sum[:]) {
+		t.Fatalf("renamed Spec columns = %q %q %q %q", entity.SpecID, entity.SpecName, entity.SpecKind, entity.SpecUID)
+	}
+	if entity.UID != "res-1" || entity.Name != "meta-res-1" || entity.Kind != "ReservedToken" {
+		t.Fatalf("metadata columns overwritten: uid=%q name=%q kind=%q", entity.UID, entity.Name, entity.Kind)
+	}
+
+	got, err := FromEntReservedToken(ctx, entity)
+	if err != nil {
+		t.Fatalf("FromEntReservedToken: %v", err)
+	}
+	want := token.Spec
+	want.Secret = entity.SpecUID
+	if got.Spec != want || got.Metadata.UID != "res-1" || got.Metadata.Name != "meta-res-1" || got.Kind != "ReservedToken" {
+		t.Fatalf("roundtrip = %#v, want Spec %#v", got, want)
+	}
+
+	if _, err := save(newToken("res-2", token.Spec.ID, "other-name")); !ent.IsConstraintError(err) {
+		t.Fatalf("duplicate Spec ID error = %v, want constraint error", err)
+	}
+	if _, err := save(newToken("res-3", "x1000c0s0b0n9", token.Spec.Name)); !ent.IsConstraintError(err) {
+		t.Fatalf("duplicate Spec Name/Kind error = %v, want constraint error", err)
+	}
+
+	token.Spec.ID = "x1000c0s0b0n1"
+	token.Spec.Name = "renamed"
+	update := client.ReservedToken.UpdateOneID(entity.ID)
+	if err := UpdateReservedTokenFromResource(ctx, update, token); err != nil {
+		t.Fatalf("UpdateReservedTokenFromResource: %v", err)
+	}
+	if _, err := update.Save(ctx); err != nil {
+		t.Fatalf("save updated reserved token: %v", err)
+	}
+	updated, err := client.ReservedToken.Query().Where(reservedtoken.SpecIDEQ("x1000c0s0b0n1")).Only(ctx)
+	if err != nil {
+		t.Fatalf("query updated reserved token: %v", err)
+	}
+	if updated.SpecName != "renamed" || updated.Name != "meta-res-1" || updated.SpecUID != entity.SpecUID {
+		t.Fatalf("updated columns: spec name=%q name=%q spec uid=%q", updated.SpecName, updated.Name, updated.SpecUID)
 	}
 }
 `)

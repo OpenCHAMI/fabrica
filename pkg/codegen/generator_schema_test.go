@@ -117,7 +117,7 @@ func TestGenerateEntSchemasDedicated(t *testing.T) {
 	}
 }
 
-func TestGenerateEntSchemasRejectsReservedSpecColumn(t *testing.T) {
+func TestGenerateEntSchemasRenamesReservedSpecColumn(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	origDir, err := os.Getwd()
@@ -160,9 +160,19 @@ func TestGenerateEntSchemasRejectsReservedSpecColumn(t *testing.T) {
 	annots.Fields["Name"] = annotations.NewFieldAnnotations("Name")
 	gen.SetResourceAnnotations("Token", annots)
 
-	err = gen.GenerateEntSchemas()
-	if err == nil || !strings.Contains(err.Error(), "collides with a dedicated Ent metadata column") {
-		t.Fatalf("expected reserved column collision, got %v", err)
+	if err := gen.GenerateEntSchemas(); err != nil {
+		t.Fatalf("GenerateEntSchemas failed: %v", err)
+	}
+	content, err := os.ReadFile(filepath.Join("internal", "storage", "ent", "schema", "token.go"))
+	if err != nil {
+		t.Fatalf("read generated schema: %v", err)
+	}
+	schema := string(content)
+	if !strings.Contains(schema, `field.String("spec_name")`) {
+		t.Fatalf("expected Spec name column to be renamed, got:\n%s", schema)
+	}
+	if strings.Count(schema, `field.String("name")`) != 1 {
+		t.Fatalf("expected only the metadata name column, got:\n%s", schema)
 	}
 }
 
