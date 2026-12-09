@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"go/format"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,7 +91,7 @@ func TestGeneratedOpenAPIRequiredFields(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, args := range [][]string{{"mod", "tidy"}, {"test", "-count=1", "./..."}} {
-					cmd := fixtureGoCommand(args...)
+					cmd := exec.Command("go", args...)
 					cmd.Dir = dir
 					output, err := cmd.CombinedOutput()
 					if err != nil {

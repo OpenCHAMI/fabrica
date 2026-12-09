@@ -7,6 +7,7 @@ package codegen
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -39,7 +40,7 @@ func TestRevisionGeneratedService(t *testing.T) {
 			}
 			writeServiceFixture("go.mod", []byte(fmt.Sprintf(`module example.com/revisionservice
 
-go %s
+go 1.26.11
 
 require (
 	github.com/openchami/fabrica v0.0.0
@@ -50,7 +51,7 @@ require (
 )
 
 replace github.com/openchami/fabrica => %s
-`, repositoryGoVersion(t), filepath.ToSlash(root))))
+`, filepath.ToSlash(root))))
 			for _, file := range []struct{ source, target string }{
 				{"types.go.fixture", "apis/v1/types.go"},
 				{"workflow_test.go.fixture", "cmd/server/workflow_test.go"},
@@ -110,8 +111,9 @@ func TestMutableCommandsRemainAvailable(t *testing.T) {
 				}
 			}
 			for _, args := range [][]string{{"mod", "tidy"}, {"test", "-race", "-count=1", "./..."}} {
-				cmd := fixtureGoCommand(args...)
+				cmd := exec.Command("go", args...)
 				cmd.Dir = dir
+				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generated %s service: go %v: %v\n%s", name, args, err, output)
 				}
