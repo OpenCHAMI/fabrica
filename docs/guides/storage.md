@@ -473,8 +473,14 @@ migration before enabling dedicated tables; existing generic rows are not
 moved automatically.
 
 Dedicated Ent columns use the JSON tag as their schema name; the adapter maps
-it back to the Go field name. JSON names must form distinct Ent identifiers
-and must not collide with metadata or Ent's built-in ID. Non-ASCII names are
+it back to the Go field name. When a JSON name would collide with a metadata
+column (`envelope`, `uid`, `name`, `namespace`, `api_version`, `kind`,
+`created_at`, `updated_at`, `resource_version`) or Ent's built-in `id`,
+ignoring case or by Ent Go identifier, the column is prefixed with `spec_`.
+For example, Spec fields tagged `json:"ID"` and `json:"Name"` are stored in
+`spec_ID` and `spec_Name`, with Ent accessors `SpecID` and `SpecName`. The REST
+JSON keeps the original names. JSON names, after any prefix, must form distinct
+Ent identifiers. Non-ASCII names are
 rejected because Ent v0.14.6's identifier capitalization cannot handle them
 reliably. Snake case and camel case names are supported.
 

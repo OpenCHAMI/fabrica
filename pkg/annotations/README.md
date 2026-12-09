@@ -978,10 +978,14 @@ warning, so timestamps and slices became text columns silently.
 
 ### Reserved column names
 
-The generated schema always emits `uid`, `name`, `namespace`, `api_version`,
-`kind`, `created_at`, `updated_at` and `resource_version`. A Spec field whose
-JSON name collides with one of these produces a **duplicate column** and Ent
-will reject the schema. Rename the field or its `json` tag.
+The generated schema always emits `envelope`, `uid`, `name`, `namespace`,
+`api_version`, `kind`, `created_at`, `updated_at` and `resource_version`, and
+Ent adds an `id` column. When a Spec field's JSON name collides with one of
+these, ignoring case or by Ent Go identifier, its column is prefixed with
+`spec_`. For example, `json:"ID"` and `json:"Name"` are stored in `spec_ID` and
+`spec_Name`, with Ent accessors `SpecID` and `SpecName`. REST JSON keeps the
+original names. Generation fails only if a prefixed name collides with another
+Spec field, such as `ID` alongside `spec_ID`.
 
 ---
 

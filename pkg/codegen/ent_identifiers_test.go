@@ -15,8 +15,10 @@ func TestDedicatedEntIdentifiers(t *testing.T) {
 		wantErr bool
 	}{
 		{"aliases", []string{"display_text", "apiKey", "request_id"}, false},
-		{"metadata", []string{"name"}, true},
-		{"implicit ID", []string{"id"}, true},
+		{"metadata", []string{"name"}, false},
+		{"implicit ID", []string{"id"}, false},
+		{"reserved names", []string{"ID", "Name", "kind", "createdAt", "envelope"}, false},
+		{"renamed collision", []string{"ID", "spec_ID"}, true},
 		{"equivalent names", []string{"full_name", "Full_name"}, true},
 		{"invalid identifier", []string{"display.text"}, true},
 		{"unicode", []string{"élan"}, true},

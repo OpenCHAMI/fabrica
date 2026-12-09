@@ -118,7 +118,7 @@ func ({{.Name}}) Fields() []ent.Field {
 
 		// Field: {{.Name}}{{if $fieldAnnots.Storage}} ({{$fieldAnnots.Storage.Type}}){{end}}
 		{{- if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed") }}
-		field.String("{{.JSONName}}").
+		field.String("{{.EntName}}").
 			{{- if $fieldAnnots.Sensitive }}
 			Sensitive().
 			{{- end }}
@@ -147,7 +147,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			}).
 			Comment("{{.Name}} (hashed with {{$fieldAnnots.Storage.Hash.Algorithm}})"),
 		{{- else if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "encrypted") }}
-		field.String("{{.JSONName}}").
+		field.String("{{.EntName}}").
 			{{- if $fieldAnnots.Sensitive }}
 			Sensitive().
 			{{- end }}
@@ -168,7 +168,7 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else }}
 		// Standard field (no special storage)
 		{{- if eq .EntType "string" }}
-		field.String("{{.JSONName}}").
+		field.String("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -191,7 +191,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "int" }}
-		field.Int("{{.JSONName}}").
+		field.Int("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -209,7 +209,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "bool" }}
-		field.Bool("{{.JSONName}}").
+		field.Bool("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -224,7 +224,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "int64" }}
-		field.Int64("{{.JSONName}}").
+		field.Int64("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -242,7 +242,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "float64" }}
-		field.Float("{{.JSONName}}").
+		field.Float("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -259,7 +259,7 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else if eq .EntType "duration" }}
 		// time.Duration is stored as int64 nanoseconds, matching Go's internal
 		// representation, so round-tripping is exact and no unit is implied.
-		field.Int64("{{.JSONName}}").
+		field.Int64("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -274,7 +274,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}} (time.Duration, nanoseconds)"),
 		{{- else if eq .EntType "time" }}
-		field.Time("{{.JSONName}}").
+		field.Time("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -288,7 +288,7 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else if eq .EntType "time_ptr" }}
 		// Pointer field: nullable regardless of annotations, and Nillable so a
 		// NULL round-trips back to nil rather than the zero time.
-		field.Time("{{.JSONName}}").
+		field.Time("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -296,7 +296,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			Nillable().
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "strings" }}
-		field.Strings("{{.JSONName}}").
+		field.Strings("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -308,7 +308,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "bytes" }}
-		field.Bytes("{{.JSONName}}").
+		field.Bytes("{{.EntName}}").
 			{{- if $fieldAnnots.Sensitive }}
 			Sensitive().
 			{{- end }}
@@ -323,7 +323,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "time_slice" }}
-		field.JSON("{{.JSONName}}", []time.Time{}).
+		field.JSON("{{.EntName}}", []time.Time{}).
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -335,7 +335,7 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "string_map" }}
-		field.JSON("{{.JSONName}}", map[string]string{}).
+		field.JSON("{{.EntName}}", map[string]string{}).
 			{{- if $fieldAnnots.Immutable }}
 			Immutable().
 			{{- end }}
@@ -351,7 +351,7 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else }}
 		// Field {{.Name}} has no annotations
 		{{- if eq .EntType "string" }}
-		field.String("{{.JSONName}}").
+		field.String("{{.EntName}}").
 			{{- if .Required }}
 			NotEmpty().
 			{{- else }}
@@ -359,25 +359,25 @@ func ({{.Name}}) Fields() []ent.Field {
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "int" }}
-		field.Int("{{.JSONName}}").
+		field.Int("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "bool" }}
-		field.Bool("{{.JSONName}}").
+		field.Bool("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "int64" }}
-		field.Int64("{{.JSONName}}").
+		field.Int64("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "float64" }}
-		field.Float("{{.JSONName}}").
+		field.Float("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
@@ -385,13 +385,13 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else if eq .EntType "duration" }}
 		// time.Duration is stored as int64 nanoseconds, matching Go's internal
 		// representation, so round-tripping is exact and no unit is implied.
-		field.Int64("{{.JSONName}}").
+		field.Int64("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}} (time.Duration, nanoseconds)"),
 		{{- else if eq .EntType "time" }}
-		field.Time("{{.JSONName}}").
+		field.Time("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
@@ -399,30 +399,30 @@ func ({{.Name}}) Fields() []ent.Field {
 		{{- else if eq .EntType "time_ptr" }}
 		// Pointer field: nullable, and Nillable so a NULL round-trips back to
 		// nil rather than the zero time.
-		field.Time("{{.JSONName}}").
+		field.Time("{{.EntName}}").
 			Optional().
 			Nillable().
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "strings" }}
-		field.Strings("{{.JSONName}}").
+		field.Strings("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "bytes" }}
-		field.Bytes("{{.JSONName}}").
+		field.Bytes("{{.EntName}}").
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "time_slice" }}
-		field.JSON("{{.JSONName}}", []time.Time{}).
+		field.JSON("{{.EntName}}", []time.Time{}).
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "string_map" }}
-		field.JSON("{{.JSONName}}", map[string]string{}).
+		field.JSON("{{.EntName}}", map[string]string{}).
 			{{- if not .Required }}
 			Optional().
 			{{- end }}
@@ -443,7 +443,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 		{{- if and $fieldAnnots $fieldAnnots.Index }}
 		{{- if eq $fieldAnnots.Index.Type "gin" }}
 		// GIN index for {{.Name}} (PostgreSQL only)
-		index.Fields("{{.JSONName}}").
+		index.Fields("{{.EntName}}").
 			{{- if $fieldAnnots.Index.Unique }}
 			Unique().
 			{{- end }}
@@ -453,7 +453,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 			Annotations(entsql.IndexType("{{entIndexType $fieldAnnots.Index.Type}}")),
 		{{- else if eq $fieldAnnots.Index.Type "gist" }}
 		// GiST index for {{.Name}} (PostgreSQL only)
-		index.Fields("{{.JSONName}}").
+		index.Fields("{{.EntName}}").
 			{{- if $fieldAnnots.Index.Unique }}
 			Unique().
 			{{- end }}
@@ -463,7 +463,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 			Annotations(entsql.IndexType("{{entIndexType $fieldAnnots.Index.Type}}")),
 		{{- else if eq $fieldAnnots.Index.Type "hash" }}
 		// Hash index for {{.Name}}
-		index.Fields("{{.JSONName}}").
+		index.Fields("{{.EntName}}").
 			{{- if $fieldAnnots.Index.Unique }}
 			Unique().
 			{{- end }}
@@ -474,7 +474,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 		{{- else }}
 		// B-tree index for {{.Name}}
 		{{- if or $fieldAnnots.Index.Unique $fieldAnnots.Index.Name }}
-		index.Fields("{{.JSONName}}").
+		index.Fields("{{.EntName}}").
 			{{- if $fieldAnnots.Index.Unique }}
 			Unique(){{if $fieldAnnots.Index.Name}}.{{else}},{{end}}
 			{{- end }}
@@ -482,7 +482,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 			StorageKey("{{$fieldAnnots.Index.Name}}"),
 			{{- end }}
 		{{- else }}
-		index.Fields("{{.JSONName}}"),
+		index.Fields("{{.EntName}}"),
 		{{- end }}
 		{{- end }}
 		{{- end }}
@@ -494,7 +494,7 @@ func ({{.Name}}) Indexes() []ent.Index {
 			{{- range $fname := $idx.Fields }}
 			{{- range $.SpecFields }}
 			{{- if eq .Name $fname }}
-			"{{.JSONName}}",
+			"{{.EntName}}",
 			{{- end }}
 			{{- end }}
 			{{- end }}
@@ -526,7 +526,7 @@ func ({{.Name}}) Hooks() []ent.Hook {
 		func(next ent.Mutator) ent.Mutator {
 			return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
 				if m.Op().Is(ent.OpCreate | ent.OpUpdate | ent.OpUpdateOne) {
-					if raw, exists := m.Field("{{.JSONName}}"); exists {
+					if raw, exists := m.Field("{{.EntName}}"); exists {
 						value, ok := raw.(string)
 						if !ok {
 							return nil, fmt.Errorf("hash {{.Name}}: expected string, got %T", raw)
@@ -536,12 +536,12 @@ func ({{.Name}}) Hooks() []ent.Hook {
 						if err != nil {
 							return nil, fmt.Errorf("hash {{.Name}}: %w", err)
 						}
-						if err := m.SetField("{{.JSONName}}", string(hashed)); err != nil {
+						if err := m.SetField("{{.EntName}}", string(hashed)); err != nil {
 							return nil, fmt.Errorf("set hashed {{.Name}}: %w", err)
 						}
 						{{- else if eq $fieldAnnots.Storage.Hash.Algorithm "sha256" }}
 						sum := sha256.Sum256([]byte(value))
-						if err := m.SetField("{{.JSONName}}", hex.EncodeToString(sum[:])); err != nil {
+						if err := m.SetField("{{.EntName}}", hex.EncodeToString(sum[:])); err != nil {
 							return nil, fmt.Errorf("set hashed {{.Name}}: %w", err)
 						}
 						{{- end }}

@@ -91,6 +91,7 @@ type SpecField struct {
 	JSONName     string // JSON tag name (e.g., "description")
 	Type         string // Go type (e.g., "string", "int")
 	EntType      string // Ent storage type selected for dedicated schemas
+	EntName      string // Ent field (column) name for dedicated schemas
 	Required     bool   // Whether field is required
 	ExampleValue string // Example value for documentation
 }
@@ -404,8 +405,41 @@ func normalizeSpecFields(fields []SpecField) []SpecField {
 		if normalized[i].EntType == "" {
 			normalized[i].EntType = entTypeForTypeString(field.Type)
 		}
+		normalized[i].EntName = entColumnName(field)
 	}
 	return normalized
+}
+
+// dedicatedMetadataColumns are the Ent fields every dedicated schema defines
+// ahead of its Spec columns.
+var dedicatedMetadataColumns = []string{
+	"envelope", "uid", "name", "namespace", "api_version", "kind",
+	"created_at", "updated_at", "resource_version",
+}
+
+// reservedEntColumnPrefix renames Spec columns that would otherwise collide
+// with a dedicated metadata column or Ent's implicit "id".
+const reservedEntColumnPrefix = "spec_"
+
+// entColumnName returns the Ent field (column) name for a dedicated Spec
+// field. It is the JSON name unless that collides, case-insensitively or by
+// Ent Go identifier, with a metadata column or Ent's implicit ID; such names
+// get reservedEntColumnPrefix. API JSON keeps the original name.
+func entColumnName(field SpecField) string {
+	if field.EntName != "" {
+		return field.EntName
+	}
+	name := field.JSONName
+	if name == "" {
+		name = field.Name
+	}
+	goName := entGoName(name)
+	for _, column := range append([]string{"id"}, dedicatedMetadataColumns...) {
+		if strings.EqualFold(name, column) || goName == entGoName(column) {
+			return reservedEntColumnPrefix + name
+		}
+	}
+	return name
 }
 
 // entAcronyms mirrors the initialisms Ent registers in its default ruleset
@@ -422,16 +456,16 @@ var entAcronyms = map[string]struct{}{
 }
 
 // entGoName replicates Ent's pascal() applied to a schema field name (the
-// column, which Fabrica sets to the field's JSONName). Ent derives its Go
+// column, see entColumnName). Ent derives its Go
 // method and accessor names from the column, e.g. column "apiKey" yields
 // method "SetApiKey" and field "ApiKey" (Ent does NOT apply Go initialisms
 // unless the whole word is a registered acronym). This must match Ent exactly
 // so generated adapters reference the correct Ent identifiers.
-func entGoName(jsonName string) string {
-	if jsonName == "" {
+func entGoName(column string) string {
+	if column == "" {
 		return ""
 	}
-	words := strings.FieldsFunc(jsonName, func(r rune) bool {
+	words := strings.FieldsFunc(column, func(r rune) bool {
 		return r == '_' || r == '-' || r == ' '
 	})
 	for i, w := range words {
@@ -448,13 +482,10 @@ func entGoName(jsonName string) string {
 }
 
 // entFieldName returns the Ent-generated Go accessor/method base name for a
-// field (e.g. "ApiKey" for JSONName "apiKey"), used by storage adapters.
+// field (e.g. "ApiKey" for column "apiKey", "SpecID" for JSON name "ID"),
+// used by storage adapters.
 func entFieldName(field SpecField) string {
-	name := field.JSONName
-	if name == "" {
-		name = field.Name
-	}
-	return entGoName(name)
+	return entGoName(entColumnName(field))
 }
 
 func entSetter(field SpecField) string {
@@ -1985,40 +2016,25 @@ func (g *Generator) validateDedicatedEntResource(resource ResourceMetadata) erro
 		return fmt.Errorf("validate dedicated Ent annotations for %s: %w", resource.Name, err)
 	}
 
-	seenColumns := map[string]bool{
-		"envelope":         true,
-		"uid":              true,
-		"name":             true,
-		"namespace":        true,
-		"api_version":      true,
-		"kind":             true,
-		"created_at":       true,
-		"updated_at":       true,
-		"resource_version": true,
+	seenColumns := make(map[string]bool)
+	seenNames := map[string]bool{"ID": true}
+	for _, column := range dedicatedMetadataColumns {
+		seenColumns[column] = true
+		seenNames[entGoName(column)] = true
 	}
-	seenNames := make(map[string]bool)
-	for column := range seenColumns {
-		seenNames[entFieldName(SpecField{JSONName: column})] = true
-	}
-	seenNames["ID"] = true
 	for _, field := range resource.SpecFields {
-		if seenColumns[field.JSONName] {
-			return fmt.Errorf("resource %s field %s: JSON name %q collides with a dedicated Ent metadata column", resource.Name, field.Name, field.JSONName)
-		}
-		name := entFieldName(field)
 		for _, r := range field.JSONName {
 			if r > 127 {
 				return fmt.Errorf("resource %s field %s: non-ASCII JSON name %q is not supported by Ent v0.14.6 identifiers", resource.Name, field.Name, field.JSONName)
 			}
 		}
-		if !token.IsIdentifier(field.JSONName) || !token.IsExported(name) || seenNames[name] {
-			return fmt.Errorf("resource %s field %s: JSON name %q creates an invalid or colliding Ent identifier %q", resource.Name, field.Name, field.JSONName, name)
+		column := entColumnName(field)
+		name := entGoName(column)
+		if !token.IsIdentifier(column) || !token.IsExported(name) || seenNames[name] || seenColumns[column] {
+			return fmt.Errorf("resource %s field %s: JSON name %q maps to Ent field %q, an invalid or colliding Ent identifier %q", resource.Name, field.Name, field.JSONName, column, name)
 		}
 		seenNames[name] = true
-		if seenColumns[field.JSONName] {
-			return fmt.Errorf("resource %s field %s: JSON name %q collides with a dedicated Ent metadata column", resource.Name, field.Name, field.JSONName)
-		}
-		seenColumns[field.JSONName] = true
+		seenColumns[column] = true
 	}
 
 	return nil

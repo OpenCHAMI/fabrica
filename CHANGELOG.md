@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Changing `.fabrica.yaml` and regenerating updates the selected startup features without editing `main.go`. Existing services keep the legacy startup path until migrated.
   Generation tracks owned outputs in a manifest, rejects modified outputs and selective runs after configuration changes, and recovers interrupted runs.
   See [Regenerate-safe startup features](docs/guides/feature-loader.md).
+- Dedicated Ent storage accepts Spec fields whose JSON names collide with metadata columns or Ent's built-in ID, such as `ID`, `Name` or `kind`.
+  Their columns get a `spec_` prefix; REST JSON is unchanged. Previously generation failed for these fields.
+  See [Source annotations and dedicated Ent tables](docs/guides/storage.md#source-annotations-and-dedicated-ent-tables).
 
 ### Changed
 - **Behavior change for all regenerated services:** generated handlers now apply `features.validation` from `.fabrica.yaml` to optional Spec/Status tag checks and `CustomValidator` hooks.

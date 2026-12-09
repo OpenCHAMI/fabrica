@@ -63,6 +63,21 @@ type AliasTokenSpec struct {
 	Weight         AliasWeight         `json:"weight"`
 }
 
+// ReservedToken exercises dedicated Spec fields whose JSON names collide with
+// Ent's implicit ID or Fabrica's dedicated metadata columns.
+type ReservedToken struct {
+	resource.Resource
+	Spec ReservedTokenSpec `json:"spec"`
+}
+
+// ReservedTokenSpec contains JSON names reserved by dedicated Ent schemas.
+type ReservedTokenSpec struct {
+	ID     string `json:"ID"`
+	Name   string `json:"Name"`
+	Kind   string `json:"kind"`
+	Secret string `json:"uid"`
+}
+
 // WidgetSpec is the desired state of a Widget.
 type WidgetSpec struct {
 	Name string `json:"name"`
