@@ -99,6 +99,11 @@ Create a series before ensuring revisions within it. A duplicate series create r
 
 When conditional requests are enabled, both status PUT and PATCH honor an optional `If-Match` series ETag and return `412` for a stale precondition. A missing header preserves unconditional status updates. The storage layer commits against the complete series state used to build and validate the candidate, including revision pointers and current status. After contention, it rebuilds and revalidates the candidate against fresh state with bounded retries. PATCH therefore applies to the current status rather than overwriting an intervening update from a stale snapshot.
 
+A successful status write returns the same ETag as a read of the committed
+series. After upgrading, file-backed series with existing status can have a new
+ETag. If a cached pre-upgrade tag yields `412`, re-read the series before
+deciding whether to retry.
+
 Status PUT and PATCH use the configured validation mode (`strict`, `warn`, or `disabled`) for every candidate, including retries. PATCH decodes the complete patched document into a fresh status value: JSON Merge Patch `null` and JSON Patch `remove` clear fields or map entries rather than retaining their previous values.
 
 Validation runs outside file locks and database transactions so validators can perform read-only reference lookups. Mutation callbacks may run more than once and must avoid externally visible side effects. Lifecycle events are emitted only after a successful commit. Status mutations do not create revisions or change the default/latest pointers.

@@ -213,7 +213,15 @@ func seriesETag(series fileSeries) string {
 	sort.Strings(keys)
 	var canonical strings.Builder
 	fmt.Fprintf(&canonical, "%s\x00%s\x00%s\x00%d\x00%s", series.Status.Name, series.Status.DefaultRevisionUID, series.Status.LatestRevisionUID, series.Status.RevisionCount, series.Status.UpdatedAt.Format(time.RFC3339Nano))
-	canonical.Write(series.ResourceStatus)
+	status := series.ResourceStatus
+	if len(status) != 0 {
+		// Use the file encoder's escaping without its indentation so a status
+		// write and a read of the persisted series produce the same ETag.
+		if encoded, err := json.Marshal(status); err == nil {
+			status = encoded
+		}
+	}
+	canonical.Write(status)
 	for _, uid := range series.RevisionUIDs {
 		fmt.Fprintf(&canonical, "\x00%s", uid)
 	}
