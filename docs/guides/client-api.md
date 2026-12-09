@@ -64,6 +64,21 @@ func main() {
 }
 ```
 
+## Conditional writes
+
+For a resource identified by UID, read the resource and its ETag together with
+`GetDeviceWithETag(ctx, uid)`. Pass that exact tag to
+`UpdateDeviceWithIfMatch(ctx, uid, req, etag)` when submitting an edit based on
+that read. The patch, status update, status patch, and delete methods also have
+`WithIfMatch` variants. The status patch variant takes the patch content type.
+A stale precondition is returned as an HTTP 412 error so the caller can inspect
+the latest state before deciding whether to retry.
+
+In the generated CLI, `client device get UID --show-etag` prints the tag to
+stderr and the resource to stdout. Pass the tag as `--if-match` on the
+`update`, `patch`, or single-resource `delete` command. The server decides
+whether preconditions are required. Preserve the quotes in entity tags.
+
 ## Simple API
 
 ### Overview

@@ -163,6 +163,14 @@ func initConfig() {
 	}
 }
 
+func mutationIfMatch(cmd *cobra.Command) (string, error) {
+	ifMatch, err := cmd.Flags().GetString("if-match")
+	if err == nil && cmd.Flags().Changed("if-match") && strings.TrimSpace(ifMatch) == "" {
+		return "", fmt.Errorf("--if-match requires a nonempty ETag")
+	}
+	return ifMatch, err
+}
+
 func getClient() (*client.Client, error) {
 	serverURL := viper.GetString("server")
 	// Error will cause default logger, which is handled by NewClient()
@@ -308,9 +316,14 @@ var {{toLower .Name}}GetCmd = &cobra.Command{
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
-		item, err := c.Get{{.Name}}(ctx, args[0])
+		item, etag, err := c.Get{{.Name}}WithETag(ctx, args[0])
 		if err != nil {
 			return fmt.Errorf("failed to get {{.Name}}: %w", err)
+		}
+
+		showETag, _ := cmd.Flags().GetBool("show-etag")
+		if showETag && etag != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), etag)
 		}
 
 		return printOutput(item)
@@ -409,7 +422,11 @@ Spec fields:
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
-		item, err := c.Update{{.Name}}(ctx, args[0], req)
+		ifMatch, err := mutationIfMatch(cmd)
+		if err != nil {
+			return err
+		}
+		item, err := c.Update{{.Name}}WithIfMatch(ctx, args[0], req, ifMatch)
 		if err != nil {
 			return fmt.Errorf("failed to update {{.Name}}: %w", err)
 		}
@@ -549,7 +566,11 @@ Attempts to patch metadata or status fields will be ignored.`,
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
-		item, err := c.Patch{{.Name}}(ctx, uid, patchData, contentType)
+		ifMatch, err := mutationIfMatch(cmd)
+		if err != nil {
+			return err
+		}
+		item, err := c.Patch{{.Name}}WithIfMatch(ctx, uid, patchData, contentType, ifMatch)
 		if err != nil {
 			return fmt.Errorf("failed to patch {{.Name}}: %w", err)
 		}
@@ -575,9 +596,17 @@ Each UID is processed one by one as an individual, atomic delete operation. If a
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
+		ifMatch, err := mutationIfMatch(cmd)
+		if err != nil {
+			return err
+		}
+		if ifMatch != "" && len(args) != 1 {
+			return fmt.Errorf("--if-match requires exactly one UID")
+		}
+
 		var errs []error
 		for _, uid := range args {
-			if err := c.Delete{{.Name}}(ctx, uid); err != nil {
+			if err := c.Delete{{.Name}}WithIfMatch(ctx, uid, ifMatch); err != nil {
 				errs = append(errs, fmt.Errorf("failed to delete {{.Name}} %q: %w", uid, err))
 				continue
 			}
@@ -781,6 +810,11 @@ func init() {
 	{{- end}}{{- end}}
 
 	{{if not .RevisioningEnabled}}
+	{{toLower .Name}}GetCmd.Flags().Bool("show-etag", false, "Print the response ETag to stderr")
+	{{toLower .Name}}UpdateCmd.Flags().String("if-match", "", "ETag of the resource being updated")
+	{{toLower .Name}}PatchCmd.Flags().String("if-match", "", "ETag of the resource being patched")
+	{{toLower .Name}}DeleteCmd.Flags().String("if-match", "", "ETag of the resource being deleted (one UID)")
+
 	// Add spec flag for create and update commands
 	{{toLower .Name}}CreateCmd.Flags().String("spec", "", "{{.Name}} specification in JSON format")
 	{{toLower .Name}}UpdateCmd.Flags().String("spec", "", "{{.Name}} specification in JSON format")

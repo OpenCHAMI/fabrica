@@ -378,7 +378,7 @@ func (c *Client) doRequestWithResponse(ctx context.Context, method, endpoint str
 		return nil, fmt.Errorf("API error (%d): %s", resp.StatusCode, errorResp.Error)
 	}
 
-	if result != nil {
+	if result != nil && (method != http.MethodDelete || resp.StatusCode != http.StatusNoContent) {
 		if err := json.Unmarshal(respBody, result); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal response: %w", err)
 		}
@@ -387,9 +387,12 @@ func (c *Client) doRequestWithResponse(ctx context.Context, method, endpoint str
 	return resp.Header.Clone(), nil
 }
 
-// doPatchRequest performs a PATCH request with custom content type
-func (c *Client) doPatchRequest(ctx context.Context, endpoint string, patchData []byte, contentType string, result interface{}) error {
-	return c.doPatchRequestWithHeaders(ctx, endpoint, patchData, contentType, nil, result)
+// ifMatchHeader forwards the caller's precondition verbatim.
+func ifMatchHeader(ifMatch string) http.Header {
+	if ifMatch == "" {
+		return nil
+	}
+	return http.Header{"If-Match": {ifMatch}}
 }
 
 func (c *Client) doPatchRequestWithHeaders(ctx context.Context, endpoint string, patchData []byte, contentType string, headers http.Header, result interface{}) error {
@@ -491,16 +494,23 @@ func (c *Client) Get{{.Name}}s(ctx context.Context) ([]{{.PackageAlias}}.{{.Name
 
 // Get{{.Name}} retrieves a specific {{.Name}} by UID
 func (c *Client) Get{{.Name}}(ctx context.Context, uid string) ({{.TypeName}}, error) {
+	result, _, err := c.Get{{.Name}}WithETag(ctx, uid)
+	return result, err
+}
+
+// Get{{.Name}}WithETag returns the resource and its response ETag for conditional writes.
+func (c *Client) Get{{.Name}}WithETag(ctx context.Context, uid string) ({{.TypeName}}, string, error) {
 	var result {{.PackageAlias}}.{{.Name}}
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s" .URLPath)}}, escapedUID)
-	if err := c.doRequest(ctx, "GET", endpoint, nil, &result); err != nil {
-		return nil, err
+	headers, err := c.doRequestWithResponse(ctx, "GET", endpoint, nil, nil, &result)
+	if err != nil {
+		return nil, "", err
 	}
-	return &result, nil
+	return &result, headers.Get("ETag"), nil
 }
 
 // Create{{.Name}}Simple creates a new {{.Name}} with minimal boilerplate (Simple API)
@@ -596,13 +606,18 @@ func (c *Client) Update{{.Name}}Simple(ctx context.Context, uid string, spec {{.
 //   }
 //   resource, err := client.Update{{.Name}}(ctx, uid, req)
 func (c *Client) Update{{.Name}}(ctx context.Context, uid string, req Update{{.Name}}Request) ({{.TypeName}}, error) {
+	return c.Update{{.Name}}WithIfMatch(ctx, uid, req, "")
+}
+
+// Update{{.Name}}WithIfMatch sends the caller-supplied If-Match value when it is nonempty.
+func (c *Client) Update{{.Name}}WithIfMatch(ctx context.Context, uid string, req Update{{.Name}}Request, ifMatch string) ({{.TypeName}}, error) {
 	var result {{.PackageAlias}}.{{.Name}}
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
 		return nil, err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s" .URLPath)}}, escapedUID)
-	if err := c.doRequest(ctx, "PUT", endpoint, req, &result); err != nil {
+	if err := c.doRequestWithHeaders(ctx, "PUT", endpoint, req, ifMatchHeader(ifMatch), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -610,13 +625,18 @@ func (c *Client) Update{{.Name}}(ctx context.Context, uid string, req Update{{.N
 
 // Patch{{.Name}} patches an existing {{.Name}} spec with the specified patch data and content type
 func (c *Client) Patch{{.Name}}(ctx context.Context, uid string, patchData []byte, contentType string) ({{.TypeName}}, error) {
+	return c.Patch{{.Name}}WithIfMatch(ctx, uid, patchData, contentType, "")
+}
+
+// Patch{{.Name}}WithIfMatch sends the caller-supplied If-Match value when it is nonempty.
+func (c *Client) Patch{{.Name}}WithIfMatch(ctx context.Context, uid string, patchData []byte, contentType string, ifMatch string) ({{.TypeName}}, error) {
 	var result {{.PackageAlias}}.{{.Name}}
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
 		return nil, err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s" .URLPath)}}, escapedUID)
-	if err := c.doPatchRequest(ctx, endpoint, patchData, contentType, &result); err != nil {
+	if err := c.doPatchRequestWithHeaders(ctx, endpoint, patchData, contentType, ifMatchHeader(ifMatch), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -626,13 +646,18 @@ func (c *Client) Patch{{.Name}}(ctx context.Context, uid string, patchData []byt
 // This method is intended for controllers, reconcilers, and monitoring systems.
 // It preserves the spec and only updates the status portion of the resource.
 func (c *Client) Update{{.Name}}Status(ctx context.Context, uid string, status {{.PackageAlias}}.{{.Name}}Status) ({{.TypeName}}, error) {
+	return c.Update{{.Name}}StatusWithIfMatch(ctx, uid, status, "")
+}
+
+// Update{{.Name}}StatusWithIfMatch sends the caller-supplied If-Match value when it is nonempty.
+func (c *Client) Update{{.Name}}StatusWithIfMatch(ctx context.Context, uid string, status {{.PackageAlias}}.{{.Name}}Status, ifMatch string) ({{.TypeName}}, error) {
 	var result {{.PackageAlias}}.{{.Name}}
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
 		return nil, err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s/status" .URLPath)}}, escapedUID)
-	if err := c.doRequest(ctx, "PUT", endpoint, status, &result); err != nil {
+	if err := c.doRequestWithHeaders(ctx, "PUT", endpoint, status, ifMatchHeader(ifMatch), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -647,13 +672,18 @@ func (c *Client) Patch{{.Name}}Status(ctx context.Context, uid string, patchData
 // Patch{{.Name}}StatusWithType patches status with a specific patch content type
 // Supported types: application/merge-patch+json, application/json-patch+json, application/fabrica-patch+json
 func (c *Client) Patch{{.Name}}StatusWithType(ctx context.Context, uid string, patchData []byte, contentType string) ({{.TypeName}}, error) {
+	return c.Patch{{.Name}}StatusWithIfMatch(ctx, uid, patchData, contentType, "")
+}
+
+// Patch{{.Name}}StatusWithIfMatch sends the caller-supplied If-Match value when it is nonempty.
+func (c *Client) Patch{{.Name}}StatusWithIfMatch(ctx context.Context, uid string, patchData []byte, contentType string, ifMatch string) ({{.TypeName}}, error) {
 	var result {{.PackageAlias}}.{{.Name}}
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
 		return nil, err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s/status" .URLPath)}}, escapedUID)
-	if err := c.doPatchRequest(ctx, endpoint, patchData, contentType, &result); err != nil {
+	if err := c.doPatchRequestWithHeaders(ctx, endpoint, patchData, contentType, ifMatchHeader(ifMatch), &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
@@ -661,13 +691,18 @@ func (c *Client) Patch{{.Name}}StatusWithType(ctx context.Context, uid string, p
 
 // Delete{{.Name}} deletes a {{.Name}} by UID
 func (c *Client) Delete{{.Name}}(ctx context.Context, uid string) error {
+	return c.Delete{{.Name}}WithIfMatch(ctx, uid, "")
+}
+
+// Delete{{.Name}}WithIfMatch sends the caller-supplied If-Match value when it is nonempty.
+func (c *Client) Delete{{.Name}}WithIfMatch(ctx context.Context, uid, ifMatch string) error {
 	escapedUID, err := escapePathSegment(uid)
 	if err != nil {
 		return err
 	}
 	endpoint := fmt.Sprintf({{printf "%q" (printf "%s/%%s" .URLPath)}}, escapedUID)
 	var response DeleteResponse
-	if err := c.doRequest(ctx, "DELETE", endpoint, nil, &response); err != nil {
+	if err := c.doRequestWithHeaders(ctx, "DELETE", endpoint, nil, ifMatchHeader(ifMatch), &response); err != nil {
 		return err
 	}
 	return nil
