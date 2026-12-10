@@ -88,7 +88,7 @@ require (
 	github.com/openchami/fabrica v0.0.0
 )
 
-replace github.com/openchami/fabrica => %s
+replace github.com/openchami/fabrica => %q
 `, repositoryGoVersion(t), root),
 		"apis/v1/types.go": `package v1
 import "github.com/openchami/fabrica/pkg/resource"

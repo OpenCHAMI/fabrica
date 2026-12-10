@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
 
 	"github.com/openchami/fabrica/internal/config"
@@ -708,7 +709,7 @@ require (
 
 replace github.com/openchami/fabrica => %s
 replace %s => %s
-`, goVersion, localModulePlaceholderVersion("github.com/openchami/fabrica"), modulePath, localModulePlaceholderVersion(modulePath), fabricaSource, modulePath, projectRoot)
+`, goVersion, localModulePlaceholderVersion("github.com/openchami/fabrica"), modulePath, localModulePlaceholderVersion(modulePath), modfile.AutoQuote(fabricaSource), modulePath, modfile.AutoQuote(projectRoot))
 }
 
 func detectProjectGoVersion(projectRoot string) string {

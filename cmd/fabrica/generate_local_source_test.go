@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/mod/modfile"
 )
 
 func TestGenerateCommandExposesFabricaSourceFlag(t *testing.T) {
@@ -61,6 +63,30 @@ func TestGenerateIsolatedRunnerGoModIncludesReplaces(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Fatalf("generated go.mod missing %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestGenerateIsolatedRunnerGoModQuotesLocalPaths(t *testing.T) {
+	const modulePath = "example.com/demo/v2"
+	projectRoot := filepath.Join(t.TempDir(), "project's (preview)")
+	fabricaSource := filepath.Join(t.TempDir(), "fabrica.renovate-go-modules-(minorpatch)")
+	got := generateIsolatedRunnerGoMod(modulePath, projectRoot, fabricaSource, "1.27.4")
+	parsed, err := modfile.Parse("go.mod", []byte(got), nil)
+	if err != nil {
+		t.Fatalf("parse isolated runner go.mod: %v\n%s", err, got)
+	}
+	want := map[string]string{
+		"github.com/openchami/fabrica": fabricaSource,
+		modulePath:                     projectRoot,
+	}
+	for _, replacement := range parsed.Replace {
+		if path := want[replacement.Old.Path]; replacement.New.Path != path {
+			t.Errorf("replace %q = %q, want %q", replacement.Old.Path, replacement.New.Path, path)
+		}
+		delete(want, replacement.Old.Path)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing replacements: %v", want)
 	}
 }
 

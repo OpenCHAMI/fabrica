@@ -110,7 +110,7 @@ func writeNonRevisionFixture(t *testing.T, dir, root string) {
 	t.Helper()
 
 	files := map[string]string{
-		"go.mod": fmt.Sprintf("module example.com/nonrevisionfixture\n\ngo %s\n\nrequire (\n github.com/go-chi/chi/v5 v5.2.3\n github.com/openchami/fabrica v0.0.0\n)\n\nreplace github.com/openchami/fabrica => %s\n", repositoryGoVersion(t), root),
+		"go.mod": fmt.Sprintf("module example.com/nonrevisionfixture\n\ngo %s\n\nrequire (\n github.com/go-chi/chi/v5 v5.2.3\n github.com/openchami/fabrica v0.0.0\n)\n\nreplace github.com/openchami/fabrica => %q\n", repositoryGoVersion(t), root),
 		"apis/v1/types.go": `package v1
 import "github.com/openchami/fabrica/pkg/resource"
 type NodeSpec struct { Value string ` + "`json:\"value\"`" + ` }

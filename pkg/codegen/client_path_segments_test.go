@@ -28,7 +28,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 )
 
-replace github.com/openchami/fabrica => %s
+replace github.com/openchami/fabrica => %q
 `, repositoryGoVersion(t), filepath.ToSlash(root)),
 		"apis/v1/types.go": `package v1
 import "github.com/openchami/fabrica/pkg/fabrica"

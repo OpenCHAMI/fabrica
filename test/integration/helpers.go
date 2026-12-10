@@ -149,7 +149,7 @@ func (p *TestProject) addReplace() error {
 		return fmt.Errorf("failed to get absolute path to fabrica root: %w", err)
 	}
 
-	newContent := string(content) + fmt.Sprintf("\nreplace github.com/openchami/fabrica => %s\n", fabricaRootAbs)
+	newContent := string(content) + fmt.Sprintf("\nreplace github.com/openchami/fabrica => %q\n", fabricaRootAbs)
 	if err := os.WriteFile(goModPath, []byte(newContent), 0644); err != nil {
 		return fmt.Errorf("failed to update go.mod: %w", err)
 	}

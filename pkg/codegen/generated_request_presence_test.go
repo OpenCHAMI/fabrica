@@ -29,7 +29,7 @@ type Node struct{}
 	if err != nil {
 		t.Fatal(err)
 	}
-	goMod := fmt.Sprintf("module example.com/presence\n\ngo %s\n\nrequire github.com/openchami/fabrica v0.0.0\nreplace github.com/openchami/fabrica => %s\n", repositoryGoVersion(t), repoRoot)
+	goMod := fmt.Sprintf("module example.com/presence\n\ngo %s\n\nrequire github.com/openchami/fabrica v0.0.0\nreplace github.com/openchami/fabrica => %q\n", repositoryGoVersion(t), repoRoot)
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0o644); err != nil {
 		t.Fatal(err)
 	}

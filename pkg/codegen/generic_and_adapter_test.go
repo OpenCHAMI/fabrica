@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -153,7 +154,7 @@ func prepareModule(t *testing.T, dir, modulePath string, needAtlas bool) {
 
 	gomod := "module " + modulePath + "\n\ngo 1.24\n\n" +
 		"require github.com/openchami/fabrica v0.4.9\n\n" +
-		"replace github.com/openchami/fabrica => " + fabricaRoot(t) + "\n"
+		"replace github.com/openchami/fabrica => " + strconv.Quote(fabricaRoot(t)) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), gomod)
 
 	gets := [][]string{

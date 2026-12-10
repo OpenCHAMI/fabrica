@@ -49,7 +49,7 @@ require (
 	github.com/spf13/viper v1.21.0
 )
 
-replace github.com/openchami/fabrica => %s
+replace github.com/openchami/fabrica => %q
 `, repositoryGoVersion(t), filepath.ToSlash(root))))
 			for _, file := range []struct{ source, target string }{
 				{"types.go.fixture", "apis/v1/types.go"},
