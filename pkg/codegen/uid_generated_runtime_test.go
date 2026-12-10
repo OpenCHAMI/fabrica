@@ -7,7 +7,6 @@ package codegen
 import (
 	_ "embed"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,7 +49,7 @@ func TestUIDDefaultGeneratedWorkflow(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				module = append(module, []byte("\nrequire (\n entgo.io/ent v0.14.5\n github.com/mattn/go-sqlite3 v1.14.32\n)\n")...)
+				module = append(module, []byte("\nrequire (\n entgo.io/ent v0.14.5\n\tgolang.org/x/tools v0.54.0 // indirect\n github.com/mattn/go-sqlite3 v1.14.32\n)\n")...)
 				if err := os.WriteFile(modulePath, module, 0o644); err != nil {
 					t.Fatal(err)
 				}
@@ -189,9 +188,8 @@ func TestUIDDefaultGeneratedWorkflow(t *testing.T) {
 				commands = append([][]string{{"run", "-mod=mod", "entgo.io/ent/cmd/ent", "generate", "./internal/storage/ent/schema"}}, commands...)
 			}
 			for _, args := range commands {
-				cmd := exec.Command("go", args...)
+				cmd := fixtureGoCommand(args...)
 				cmd.Dir = dir
-				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generated UID workflow go %v: %v\n%s", args, err, output)
 				}

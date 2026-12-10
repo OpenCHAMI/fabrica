@@ -5,10 +5,75 @@
 package revision
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
 )
+
+func TestFileStoreStatusWriteETagMatchesSeriesRead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		write func(context.Context, *FileStore[string], string) (string, error)
+	}{
+		{
+			name: "structured status",
+			write: func(ctx context.Context, store *FileStore[string], name string) (string, error) {
+				return store.UpdateStatus(ctx, name, map[string]string{"phase": "ready"})
+			},
+		},
+		{
+			name: "raw JSON with indentation and unescaped text",
+			write: func(ctx context.Context, store *FileStore[string], name string) (string, error) {
+				return store.MutateStatus(ctx, name, func(json.RawMessage, string) (json.RawMessage, error) {
+					return json.RawMessage(`{ "phase": "<ready>&", "detail": { "progress": 100 } }`), nil
+				})
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			dir := t.TempDir()
+			store, err := NewFileStore[string](dir, "BootConfig")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := store.CreateSeries(ctx, "compute", "initial", "digest", "content"); err != nil {
+				t.Fatal(err)
+			}
+			next, _, before, err := store.EnsureRevision(ctx, "compute", "next", "next-digest", "next-content")
+			if err != nil {
+				t.Fatal(err)
+			}
+			written, err := tc.write(ctx, store, "compute")
+			if err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := NewFileStore[string](dir, "BootConfig")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, current, err := reopened.GetSeries(ctx, "compute")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if written == "" || current != written {
+				t.Fatalf("status write ETag %q differs from current series ETag %q", written, current)
+			}
+			if _, err := reopened.PromoteDefault(ctx, "compute", next.Metadata.UID, before); !errors.Is(err, ErrPreconditionFailed) {
+				t.Fatalf("promote with pre-status ETag: %v, want a stale precondition", err)
+			}
+			promoted, err := reopened.PromoteDefault(ctx, "compute", next.Metadata.UID, written)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if promoted.Status.DefaultRevisionUID != next.Metadata.UID {
+				t.Fatalf("default revision after promotion = %q, want %q", promoted.Status.DefaultRevisionUID, next.Metadata.UID)
+			}
+		})
+	}
+}
 
 func TestFileStoreConcurrentStatusPreconditions(t *testing.T) {
 	t.Parallel()

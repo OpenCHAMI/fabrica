@@ -17,7 +17,7 @@ You are in the generator repository when you see packages such as `cmd/fabrica`,
 Do this:
 
 1. Change generator code, templates, docs, or tests.
-2. Test with Go 1.26.x unless `go.mod` changes.
+2. Test with the Go version declared in the root `go.mod`.
 3. If templates change, prove the generated output changes as intended.
 
 ### Working in a Fabrica-generated service
@@ -110,10 +110,10 @@ Use the narrowest test that proves the contract:
 - Template structure: test template text in `cmd/fabrica` when route grouping or generated shape matters.
 - Generated behavior: generate into `t.TempDir()` and inspect or compile the output.
 
-For release-lane work while the module targets Go 1.26.11:
+For release-lane work, use the module's Go version:
 
 ```bash
-GOTOOLCHAIN=go1.26.11 go test ./cmd/fabrica ./internal/config ./pkg/codegen -count=1
+GOTOOLCHAIN="go$(awk '/^go / {print $2; exit}' go.mod)" go test ./cmd/fabrica ./internal/config ./pkg/codegen -count=1
 ```
 
 Run `gofmt` with the same selected toolchain when possible.
@@ -129,7 +129,7 @@ Run `gofmt` with the same selected toolchain when possible.
 
 - Source inputs changed instead of generated service outputs.
 - Changed Go files are formatted.
-- Focused tests pass under Go 1.26.x.
+- Focused tests pass with the Go version in `go.mod`.
 - `git diff --check` is clean.
 - Generated routes/OpenAPI/client behavior stays internally consistent.
 - Documentation is updated for user-facing config or behavior.

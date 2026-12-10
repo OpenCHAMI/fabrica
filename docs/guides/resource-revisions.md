@@ -35,9 +35,13 @@ For file storage, initialize generated services with `storage.InitFileBackend(da
 
 All `FileStore` instances in one process that resolve to the same canonical revision directory share a mutex. This serializes series creation, revision-number allocation, named ensure, status updates, and default promotion even when application code reopens the store. It does not provide an inter-process file lock: do not run multiple service processes against the same file-storage directory.
 
-Series state contains the authoritative ordered revision UID list. Revision listing and lookup use that list rather than scanning record files, so a record written immediately before a failed series-state update is an ignored orphan and cannot claim a revision number or become resolvable. Orphan files are retained; this release does not run automatic garbage collection.
+Series state contains the authoritative ordered revision UID list. Revision listing and lookup use that list rather than scanning record files, so a record written immediately before a failed series-state update is an ignored orphan and cannot claim a revision number or become resolvable. A record whose embedded UID differs from its indexed filename is rejected as an integrity error. Orphan files are retained; this release does not run automatic garbage collection.
 
 Each JSON file is replaced atomically with a temporary-file rename, but a revision mutation spans a record file and a series-state file. The file backend does not provide a filesystem transaction or call `fsync` across both files and their directories. A process crash between the two renames can leave an ignored orphan. Sudden host or storage-device failure can still require restoring the data directory from backup.
+
+Series state filenames use `sha256.<64 lowercase hex digits>.json`, hashing the exact logical series name. This fixed 76-byte filename is an internal storage detail: public names remain case-sensitive and are not shortened or normalized. Revision records remain named by UID. The runtime reads an older base64-named series when no canonical file exists and the stored series name exactly matches the requested name. A mutation writes canonical state while preserving the existing history; the older file may remain stale. If canonical state exists, it is authoritative: symlinks, non-regular files, unreadable or structurally invalid state, and name mismatches are errors, not reasons to fall back. Series-state validation does not check whether referenced record files exist; a missing record is reported when that record is read.
+
+Do not run mixed runtime versions against the same file-store data or downgrade after this format has been used: older runtimes do not see canonical state and can fork or overwrite history. Stop writers and back up the complete data directory, including both series and records, together with the matching runtime version. Restore that directory with the matching runtime; do not rely on stale legacy files as a rollback. No automatic cleanup of legacy files or orphans is performed.
 
 ### Ent-storage concurrency and durability
 
@@ -94,6 +98,11 @@ Create a series before ensuring revisions within it. A duplicate series create r
 ### Series status concurrency
 
 When conditional requests are enabled, both status PUT and PATCH honor an optional `If-Match` series ETag and return `412` for a stale precondition. A missing header preserves unconditional status updates. The storage layer commits against the complete series state used to build and validate the candidate, including revision pointers and current status. After contention, it rebuilds and revalidates the candidate against fresh state with bounded retries. PATCH therefore applies to the current status rather than overwriting an intervening update from a stale snapshot.
+
+A successful status write returns the same ETag as a read of the committed
+series. After upgrading, file-backed series with existing status can have a new
+ETag. If a cached pre-upgrade tag yields `412`, re-read the series before
+deciding whether to retry.
 
 Status PUT and PATCH use the configured validation mode (`strict`, `warn`, or `disabled`) for every candidate, including retries. PATCH decodes the complete patched document into a fresh status value: JSON Merge Patch `null` and JSON Patch `remove` clear fields or map entries rather than retaining their previous values.
 

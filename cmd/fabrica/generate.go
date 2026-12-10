@@ -12,6 +12,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	goversion "go/version"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 
 	"github.com/openchami/fabrica/internal/config"
 	"github.com/openchami/fabrica/internal/projectfeatures"
@@ -1442,6 +1444,10 @@ func generateEntCode(debug bool) error {
 		return fmt.Errorf("generate.go not found in internal/storage")
 	}
 
+	if err := ensureEntPackageLoader(); err != nil {
+		return err
+	}
+
 	// Run go generate
 	entCmd := exec.Command("go", "generate", "./internal/storage")
 	if debug {
@@ -1457,6 +1463,32 @@ func generateEntCode(debug bool) error {
 		fmt.Println("✅ Ent client code generated")
 	}
 
+	return nil
+}
+
+func ensureEntPackageLoader() error {
+	goVersion, err := exec.Command("go", "env", "GOVERSION").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("read Go version for Ent generation: %w: %s", err, goVersion)
+	}
+	if goversion.Compare(strings.TrimSpace(string(goVersion)), "go1.27") < 0 {
+		return nil
+	}
+
+	const module = "golang.org/x/tools"
+	const minimum = "v0.54.0"
+	selected, err := exec.Command("go", "list", "-mod=mod", "-m", "-f", "{{if .Replace}}replace{{else}}{{.Version}}{{end}}", module).CombinedOutput()
+	if err == nil {
+		current := strings.TrimSpace(string(selected))
+		if current == "replace" || semver.Compare(current, minimum) >= 0 {
+			return nil
+		}
+	} else if !strings.Contains(string(selected), "not a known dependency") {
+		return fmt.Errorf("read Ent package loader version: %w: %s", err, selected)
+	}
+	if output, err := exec.Command("go", "mod", "edit", "-require="+module+"@"+minimum).CombinedOutput(); err != nil {
+		return fmt.Errorf("update Ent package loader requirement for Go 1.27: %w: %s", err, output)
+	}
 	return nil
 }
 

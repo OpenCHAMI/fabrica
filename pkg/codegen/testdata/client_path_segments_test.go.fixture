@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	v1 "example.com/clientpaths/apis/v1"
@@ -53,6 +54,32 @@ func pathOperations(ctx context.Context) []pathOperation {
 		}},
 		{name: "delete", method: "DELETE", path: "/nodes/%s", call: func(c *Client, id string) error {
 			return c.DeleteNode(ctx, id)
+		}},
+		{name: "get-etag", method: "GET", path: "/nodes/%s", call: func(c *Client, id string) error {
+			_, etag, err := c.GetNodeWithETag(ctx, id)
+			if err == nil && etag != `"series-etag"` {
+				return fmt.Errorf("lost response ETag: %q", etag)
+			}
+			return err
+		}},
+		{name: "conditional-update", method: "PUT", path: "/nodes/%s", ifMatch: `"observed"`, call: func(c *Client, id string) error {
+			_, err := c.UpdateNodeWithIfMatch(ctx, id, UpdateNodeRequest{}, `"observed"`)
+			return err
+		}},
+		{name: "conditional-patch", method: "PATCH", path: "/nodes/%s", ifMatch: `"observed"`, call: func(c *Client, id string) error {
+			_, err := c.PatchNodeWithIfMatch(ctx, id, []byte(`{}`), "application/merge-patch+json", `"observed"`)
+			return err
+		}},
+		{name: "conditional-update-status", method: "PUT", path: "/nodes/%s/status", ifMatch: `"observed"`, call: func(c *Client, id string) error {
+			_, err := c.UpdateNodeStatusWithIfMatch(ctx, id, v1.NodeStatus{}, `"observed"`)
+			return err
+		}},
+		{name: "conditional-patch-status", method: "PATCH", path: "/nodes/%s/status", ifMatch: `"observed"`, call: func(c *Client, id string) error {
+			_, err := c.PatchNodeStatusWithIfMatch(ctx, id, []byte(`[]`), "application/json-patch+json", `"observed"`)
+			return err
+		}},
+		{name: "conditional-delete", method: "DELETE", path: "/nodes/%s", ifMatch: `"observed"`, call: func(c *Client, id string) error {
+			return c.DeleteNodeWithIfMatch(ctx, id, `"observed"`)
 		}},
 		{name: "list-versions", method: "GET", path: "/nodes/%s/versions", response: "[]", call: func(c *Client, id string) error {
 			_, err := c.ListNodeVersions(ctx, id)
@@ -127,6 +154,40 @@ func pathOperations(ctx context.Context) []pathOperation {
 			_, err := c.PromoteBootConfigDefault(ctx, id, "revision/one", `"series-etag"`)
 			return err
 		}},
+	}
+}
+
+func TestConditionalClientSurfacesStaleTagAndAcceptsEmptyDeleteResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			w.Header().Set("ETag", `"current"`)
+			_, _ = io.WriteString(w, "{}")
+		case http.MethodDelete:
+			if !reflect.DeepEqual(r.Header.Values("If-Match"), []string{`"current"`}) {
+				http.Error(w, "precondition failed", http.StatusPreconditionFailed)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request method %s", r.Method)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer server.Close()
+	c, err := NewClient(server.URL, server.Client(), zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteNodeWithIfMatch(t.Context(), "node", `"stale"`); err == nil || !strings.Contains(err.Error(), "412") {
+		t.Fatalf("stale precondition result = %v, want HTTP 412", err)
+	}
+	_, etag, err := c.GetNodeWithETag(t.Context(), "node")
+	if err != nil || etag != `"current"` {
+		t.Fatalf("read returned ETag %q, error %v", etag, err)
+	}
+	if err := c.DeleteNodeWithIfMatch(t.Context(), "node", etag); err != nil {
+		t.Fatalf("conditional delete returned %v", err)
 	}
 }
 

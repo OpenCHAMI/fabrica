@@ -26,6 +26,8 @@ var (
 	ErrSeriesNotFound = errors.New("revision: series not found")
 	// ErrRevisionNotFound reports that a revision could not be found.
 	ErrRevisionNotFound = errors.New("revision: revision not found")
+	// ErrRevisionIdentityMismatch reports an operational integrity error in a stored revision's UID.
+	ErrRevisionIdentityMismatch = errors.New("revision: record identity mismatch")
 	// ErrRevisionNameConflict reports that a revision name is bound to different content.
 	ErrRevisionNameConflict = errors.New("revision: revision name conflict")
 	// ErrPreconditionFailed reports that a compare-and-swap precondition failed.
@@ -125,9 +127,9 @@ func (s *FileStore[T]) createSeries(ctx context.Context, name, revisionName, dig
 	if err := ctx.Err(); err != nil {
 		return Record[T]{}, "", err
 	}
-	if _, err := os.Stat(s.seriesPath(name)); err == nil {
+	if _, err := s.readSeries(name); err == nil {
 		return Record[T]{}, "", ErrSeriesExists
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if !errors.Is(err, ErrSeriesNotFound) {
 		return Record[T]{}, "", fmt.Errorf("revision: inspect series: %w", err)
 	}
 
@@ -211,7 +213,15 @@ func seriesETag(series fileSeries) string {
 	sort.Strings(keys)
 	var canonical strings.Builder
 	fmt.Fprintf(&canonical, "%s\x00%s\x00%s\x00%d\x00%s", series.Status.Name, series.Status.DefaultRevisionUID, series.Status.LatestRevisionUID, series.Status.RevisionCount, series.Status.UpdatedAt.Format(time.RFC3339Nano))
-	canonical.Write(series.ResourceStatus)
+	status := series.ResourceStatus
+	if len(status) != 0 {
+		// Use the file encoder's escaping without its indentation so a status
+		// write and a read of the persisted series produce the same ETag.
+		if encoded, err := json.Marshal(status); err == nil {
+			status = encoded
+		}
+	}
+	canonical.Write(status)
 	for _, uid := range series.RevisionUIDs {
 		fmt.Fprintf(&canonical, "\x00%s", uid)
 	}
