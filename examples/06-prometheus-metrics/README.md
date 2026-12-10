@@ -20,7 +20,7 @@ This example demonstrates Fabrica's Prometheus metrics instrumentation for produ
 ## Prerequisites
 
 - Fabrica CLI installed
-- Go 1.26.11+ installed
+- Go at the version required by the Fabrica release you installed
 - (Optional) Prometheus and Grafana for visualization
 
 ## Quick Start

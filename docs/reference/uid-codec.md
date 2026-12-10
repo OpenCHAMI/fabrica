@@ -62,12 +62,13 @@ dependency is deliberate: upgrades require review, passing the vendored
 remains stable. Generated services should consume Fabrica's API rather than
 import the TypeID implementation directly.
 
-Run the focused checks under the repository's selected toolchain:
+Run the focused checks from the repository root.
 
 ```sh
-GOTOOLCHAIN=go1.26.11 go test -race ./pkg/uid ./pkg/resource -count=1
-GOTOOLCHAIN=go1.26.11 go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
-GOTOOLCHAIN=go1.26.11 go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
+export GOTOOLCHAIN="go$(awk '/^go / {print $2; exit}' go.mod)"
+go test -race ./pkg/uid ./pkg/resource -count=1
+go test ./pkg/uid -run '^$' -fuzz '^FuzzParse$' -fuzztime=10s
+go test ./pkg/resource -run '^$' -fuzz '^FuzzParseUID$' -fuzztime=10s
 ```
 
 For the registered prefix audit and enforced generator preflight, see

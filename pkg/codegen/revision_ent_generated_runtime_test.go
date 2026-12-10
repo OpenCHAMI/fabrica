@@ -7,7 +7,6 @@ package codegen
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -66,9 +65,8 @@ func TestRevisionEntGeneratedRuntimeParity(t *testing.T) {
 		{"mod", "tidy"},
 		{"test", "-count=1", "./..."},
 	} {
-		cmd := exec.Command("go", args...)
+		cmd := fixtureGoCommand(args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("execute generated Ent revision go %v: %v\n%s", args, err, output)
@@ -81,16 +79,17 @@ func writeRevisionEntFixture(t *testing.T, dir, root string) {
 	files := map[string]string{
 		"go.mod": fmt.Sprintf(`module example.com/entrevisionfixture
 
-go 1.26.11
+go %s
 
 require (
 	entgo.io/ent v0.14.5
+	golang.org/x/tools v0.54.0 // indirect
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/openchami/fabrica v0.0.0
 )
 
-replace github.com/openchami/fabrica => %s
-`, root),
+replace github.com/openchami/fabrica => %q
+`, repositoryGoVersion(t), root),
 		"apis/v1/types.go": `package v1
 import "github.com/openchami/fabrica/pkg/resource"
 type NodeSpec struct { Value string ` + "`json:\"value\"`" + ` }

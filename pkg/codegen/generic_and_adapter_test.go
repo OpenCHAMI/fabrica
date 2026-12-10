@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -153,7 +154,7 @@ func prepareModule(t *testing.T, dir, modulePath string, needAtlas bool) {
 
 	gomod := "module " + modulePath + "\n\ngo 1.24\n\n" +
 		"require github.com/openchami/fabrica v0.4.9\n\n" +
-		"replace github.com/openchami/fabrica => " + fabricaRoot(t) + "\n"
+		"replace github.com/openchami/fabrica => " + strconv.Quote(fabricaRoot(t)) + "\n"
 	writeFile(t, filepath.Join(dir, "go.mod"), gomod)
 
 	gets := [][]string{
@@ -163,7 +164,6 @@ func prepareModule(t *testing.T, dir, modulePath string, needAtlas bool) {
 	if needAtlas {
 		gets = append(gets,
 			[]string{"get", "ariga.io/atlas"},
-			[]string{"get", "golang.org/x/tools"},
 			[]string{"get", "modernc.org/sqlite"},
 		)
 	}
@@ -199,6 +199,7 @@ func main() {
 `
 	writeFile(t, filepath.Join(dir, "cmd", "entgen", "main.go"), prog)
 
+	pinEntFixturePackageLoader(t, dir)
 	if out, err := runIn(dir, "go", "mod", "tidy"); err != nil {
 		t.Skipf("go mod tidy failed (%v): %s", err, out)
 	}
