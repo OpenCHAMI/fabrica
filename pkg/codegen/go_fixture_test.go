@@ -43,6 +43,17 @@ func fixtureGoCommand(args ...string) *exec.Cmd {
 	return cmd
 }
 
+// pinEntFixturePackageLoader is called after initial fixture setup, because
+// tidy can remove the requirement before the Ent generator enters the graph.
+func pinEntFixturePackageLoader(t *testing.T, dir string) {
+	t.Helper()
+	cmd := fixtureGoCommand("mod", "edit", "-require=golang.org/x/tools@v0.54.0")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("pin Ent fixture package loader: %v\n%s", err, out)
+	}
+}
+
 func TestFixtureGoCommandKeepsTestToolchain(t *testing.T) {
 	// A caller's PATH, workspace or explicit older toolchain must not redirect
 	// a fixture to a compiler other than the one running this test binary.

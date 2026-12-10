@@ -467,7 +467,7 @@ func TestGeneratedDedicatedEntSchemasCompile(t *testing.T) {
 		}
 	}
 
-	goMod := []byte("module generatedschema\n\ngo " + repositoryGoVersion(t) + "\n\nrequire (\n\tentgo.io/ent v0.14.5\n\tgolang.org/x/tools v0.54.0 // indirect\n\tgolang.org/x/crypto v0.43.0\n)\n")
+	goMod := []byte("module generatedschema\n\ngo " + repositoryGoVersion(t) + "\n\nrequire (\n\tentgo.io/ent v0.14.5\n\tgolang.org/x/crypto v0.43.0\n)\n")
 	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), goMod, 0o644); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
@@ -486,6 +486,7 @@ func TestGeneratedDedicatedEntSchemasCompile(t *testing.T) {
 		t.Fatalf("generated dedicated Ent schemas failed to compile: %v\n%s", err, output)
 	}
 
+	pinEntFixturePackageLoader(t, tmpDir)
 	entGenerate := fixtureGoCommand("run", "-mod=mod", "entgo.io/ent/cmd/ent", "generate", "./schema")
 	entGenerate.Dir = tmpDir
 	output, err = entGenerate.CombinedOutput()

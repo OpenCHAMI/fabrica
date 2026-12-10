@@ -163,7 +163,6 @@ func prepareModule(t *testing.T, dir, modulePath string, needAtlas bool) {
 	if needAtlas {
 		gets = append(gets,
 			[]string{"get", "ariga.io/atlas"},
-			[]string{"get", "golang.org/x/tools"},
 			[]string{"get", "modernc.org/sqlite"},
 		)
 	}
@@ -199,6 +198,7 @@ func main() {
 `
 	writeFile(t, filepath.Join(dir, "cmd", "entgen", "main.go"), prog)
 
+	pinEntFixturePackageLoader(t, dir)
 	if out, err := runIn(dir, "go", "mod", "tidy"); err != nil {
 		t.Skipf("go mod tidy failed (%v): %s", err, out)
 	}
