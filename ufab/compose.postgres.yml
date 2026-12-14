@@ -1,10 +1,13 @@
+# Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+#
 # SPDX-License-Identifier: MIT
+#
 # Generic docker compose file for a Fabrica service backed by PostgreSQL.
 # Rendered and run by the `ufab` tool, which supplies the variables below.
 # The service reaches postgres via the compose service name "postgres".
 services:
   postgres:
-    image: ${UFAB_POSTGRES_IMAGE:-postgres:16-alpine}
+    image: ${UFAB_POSTGRES_IMAGE:-docker.io/library/postgres:16-alpine}
     container_name: ${UFAB_NAME:-ufab-service}-postgres
     environment:
       POSTGRES_USER: ${UFAB_PG_USER:-postgres}
@@ -34,3 +37,4 @@ services:
 
 volumes:
   data:
+    name: ${UFAB_PROJECT}_data

@@ -1,8 +1,11 @@
+# Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+#
 # SPDX-License-Identifier: MIT
+#
 # Generic Dockerfile for running a Fabrica service backed by file storage.
 # Built and used by the `ufab` tool. The service binary is copied into the
 # build context as `service`. The run-time CMD is overridden by ufab.
-FROM debian:bookworm-slim
+FROM docker.io/library/debian:bookworm-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates && \

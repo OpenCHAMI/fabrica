@@ -1,9 +1,12 @@
+# Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+#
 # SPDX-License-Identifier: MIT
+#
 # Generic Dockerfile for running a Fabrica service backed by PostgreSQL.
 # Built and used by the `ufab` tool. The service binary is copied into the
 # build context as `service`. The run-time CMD (including --database-url) is
 # supplied by ufab, which also starts the companion postgres container.
-FROM debian:bookworm-slim
+FROM docker.io/library/debian:bookworm-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates && \

@@ -1,0 +1,25 @@
+# Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+#
+# SPDX-License-Identifier: MIT
+services:
+  postgres:
+    image: ${UFAB_POSTGRES_IMAGE:-docker.io/library/postgres:16-alpine}
+    container_name: ${UFAB_NAME:-ufab-service}-postgres
+    environment:
+      POSTGRES_USER: ${UFAB_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${UFAB_PG_PASSWORD:-postgres}
+      POSTGRES_DB: ${UFAB_PG_DB:-ufab}
+    ports:
+      - "127.0.0.1:${UFAB_PG_PORT:-5433}:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${UFAB_PG_USER:-postgres}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  data:
+    name: ${UFAB_PROJECT}_data

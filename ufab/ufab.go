@@ -1,14 +1,12 @@
+// Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+//
 // SPDX-License-Identifier: MIT
 
-// Command ufab starts and stops a Fabrica service in Docker using Compose.
+// Command ufab starts and stops a Fabrica service locally or in a container.
 //
-// It detects the service's storage backend (file storage, or ent storage with
-// a sqlite or postgres database driver), builds a container image from an
-// embedded, generic Dockerfile, then runs the service with `docker compose`
-// using an embedded, generic compose file (one each for file, sqlite and
-// postgres).
-// For postgres-backed services the compose stack also includes a postgres
-// container.
+// It detects the service's storage backend (file, sqlite or postgres) and runs
+// the service locally or with Docker or Podman Compose. PostgreSQL always runs
+// in a container.
 //
 // The compose files are parameterised through environment variables that
 // ufab supplies (and the user may override), notably UFAB_IMAGE and
@@ -17,8 +15,8 @@
 //
 // Usage:
 //
-//	ufab start [--service PATH | --bin PATH] [--name NAME] [--port PORT] [--db file|sqlite|postgres]
-//	ufab stop  [--service PATH | --bin PATH] [--name NAME] [--keep-volumes]
+//	ufab start [--local] [--engine auto|docker|podman] [--service PATH | --bin PATH] [--name NAME] [--port PORT] [--db file|sqlite|postgres]
+//	ufab stop  [--service PATH | --bin PATH] [--name NAME] [--keep-volumes | --delete-data]
 //	ufab sql   [--name NAME] [--db sqlite|postgres] "QUERY"
 //
 // When no binary path is given, ufab reads BINARY_NAME from the Makefile in
@@ -42,7 +40,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed Dockerfile.file Dockerfile.sqlite Dockerfile.postgres compose.file.yml compose.sqlite.yml compose.postgres.yml
+//go:embed Dockerfile.file Dockerfile.sqlite Dockerfile.postgres compose.file.yml compose.sqlite.yml compose.postgres.yml compose.local-postgres.yml
 var assets embed.FS
 
 const (
@@ -69,6 +67,9 @@ type options struct {
 	autoPorts   bool     // pick free ports if preferred ones are taken (--auto-ports)
 	dbForce     dbKind   // forced db backend (--db), empty means auto-detect
 	keepVolumes bool     // keep the data volume on stop (--keep-volumes)
+	deleteData  bool     // remove ufab-managed local data on stop
+	local       bool     // run the service on the host
+	engine      string   // auto, docker or podman
 	verbose     bool     // print diagnostics (-v/--verbose)
 	rest        []string // positional arguments (e.g. the sql query)
 }
@@ -92,6 +93,9 @@ func main() {
 		if len(opts.rest) > 0 {
 			fatal(fmt.Errorf("unexpected argument %q", opts.rest[0]))
 		}
+		if opts.deleteData || opts.keepVolumes {
+			fatal(fmt.Errorf("--delete-data and --keep-volumes are only valid for stop"))
+		}
 		if err := runStart(opts); err != nil {
 			fatal(err)
 		}
@@ -103,6 +107,12 @@ func main() {
 		if len(opts.rest) > 0 {
 			fatal(fmt.Errorf("unexpected argument %q", opts.rest[0]))
 		}
+		if opts.local {
+			fatal(fmt.Errorf("--local is only valid for start"))
+		}
+		if opts.deleteData && opts.keepVolumes {
+			fatal(fmt.Errorf("--delete-data and --keep-volumes cannot be combined"))
+		}
 		if err := runStop(opts); err != nil {
 			fatal(err)
 		}
@@ -113,6 +123,9 @@ func main() {
 		}
 		if len(opts.rest) == 0 {
 			fatal(fmt.Errorf("sql requires a query argument, e.g. ufab sql \"select * from resources;\""))
+		}
+		if opts.local || opts.deleteData || opts.keepVolumes {
+			fatal(fmt.Errorf("--local, --delete-data and --keep-volumes are not valid for sql"))
 		}
 		if err := runSQL(opts, strings.Join(opts.rest, " ")); err != nil {
 			fatal(err)
@@ -127,7 +140,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `ufab - start and stop a Fabrica service in Docker
+	fmt.Fprint(os.Stderr, `ufab - start and stop a Fabrica service locally or in a container
 
 Usage:
   ufab start [flags]
@@ -144,31 +157,36 @@ Flags:
   --auto-ports     Prefer 8080/5433 but pick other free ports if they are taken
                    (start only; without this, in-use ports cause failure)
   --db KIND        Force storage backend: file, sqlite or postgres (default: auto-detect)
-  --keep-volumes   Keep the data volume (stop only; by default it is removed)
+  --engine ENGINE  Container engine: auto, docker or podman (default: auto)
+  --local          Run the service on the host (start only; postgres still uses a container)
+  --keep-volumes   Preserve container data on stop (local data is kept by default)
+  --delete-data    Delete ufab-managed local data (stop only; local data is kept by default)
   -v, --verbose    Print diagnostics (e.g. the sql target volume/network)
 
 Commands:
-  start   build (if needed) and run the service with docker compose
-  stop    tear the service's compose stack down
+  start   run the service locally or with a container engine and compose
+  stop    stop the local service or tear its compose stack down
   sql     run a SQL query against the running service's database:
-            sqlite   runs sqlite3 in a container mounting the data volume
-            postgres runs psql in a container on the service's compose network
+            sqlite   runs sqlite3 locally or in a container
+            postgres runs psql in the postgres container
             (not available for file storage)
 
 If neither --service nor --bin is given, the current directory is used as the
 service directory: BINARY_NAME is read from ./Makefile and bin/$BINARY_NAME is
 used. ufab auto-detects the storage type (file or ent) and the db driver from
-the service's .fabrica.yaml, then runs the service with docker compose. File
-storage services are run with --data-dir /data on a persistent volume.
+the service's .fabrica.yaml. File storage services use ufab-managed data.
+Local data is preserved on stop unless
+--delete-data is supplied. Local SQLite queries require the sqlite3 executable.
+Auto engine selection tries usable Docker first, then Podman.
 
 Environment variables (override ufab's defaults):
   UFAB_NAME             Container/service name
   UFAB_IMAGE            Service image to run (set to skip building one)
-  UFAB_POSTGRES_IMAGE   Postgres image (default: postgres:16-alpine)
+  UFAB_POSTGRES_IMAGE   Postgres image (default: docker.io/library/postgres:16-alpine)
   UFAB_PG_USER          Postgres user (default: postgres)
   UFAB_PG_PASSWORD      Postgres password (default: postgres)
   UFAB_PG_PORT          Host port for postgres (default: 5433)
-  UFAB_SQLITE_IMAGE     Image with sqlite3 for 'ufab sql' (default: keinos/sqlite3)
+  UFAB_SQLITE_IMAGE     Image with sqlite3 for 'ufab sql' (default: docker.io/keinos/sqlite3:latest)
   UFAB_HOME             Directory for per-service compose state (default: ~/.ufab)
 
 Legacy FABRUN_ variables are accepted when the corresponding UFAB_ variable is
@@ -253,6 +271,21 @@ func parseFlags(args []string) (options, error) {
 			default:
 				return opts, fmt.Errorf("invalid --db value %q (want file, sqlite or postgres)", v)
 			}
+		case "--engine":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			switch v {
+			case "auto", "docker", "podman":
+				opts.engine = v
+			default:
+				return opts, fmt.Errorf("invalid --engine value %q (want auto, docker or podman)", v)
+			}
+		case "--local":
+			opts.local = true
+		case "--delete-data":
+			opts.deleteData = true
 		case "--keep-volumes":
 			opts.keepVolumes = true
 		case "--auto-ports":
@@ -408,6 +441,9 @@ func runStart(opts options) error {
 		return err
 	}
 	name := resolveName(opts, binPath)
+	if sanitizeProject(name) == "" {
+		return fmt.Errorf("invalid service name %q", name)
+	}
 	db, usesEnt, err := detectDB(opts, serviceDir)
 	if err != nil {
 		return err
@@ -420,12 +456,72 @@ func runStart(opts options) error {
 		return err
 	}
 
-	image, err := ensureImage(name, binPath, db)
+	dir, err := stateDir(name)
 	if err != nil {
 		return err
 	}
-
-	return composeUp(name, image, db, svcPort, pgPort)
+	unlock, err := lockInstance(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	previous, err := loadState(dir, name)
+	if err != nil {
+		return err
+	}
+	mode := "container"
+	if opts.local {
+		mode = "local"
+	}
+	if previous != nil {
+		if (previous.Mode == "local" && previous.PID != 0) ||
+			(previous.Mode == "container" && !previous.Stopped) {
+			return fmt.Errorf("%s already has service state; stop it before starting again", name)
+		}
+		if mode != previous.Mode || previous.DB != db {
+			return fmt.Errorf("%s has preserved %s %s data; remove it before changing mode or database", name, previous.Mode, previous.DB)
+		}
+	} else if fileExists(filepath.Join(dir, "compose.yml")) {
+		return fmt.Errorf("%s has existing compose state; stop it before starting again", name)
+	} else if _, err := os.Lstat(filepath.Join(dir, "data")); err == nil {
+		return fmt.Errorf("%s has local data without service state in %s; resolve it before starting", name, dir)
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect existing local data: %w", err)
+	}
+	var engine *containerEngine
+	if !opts.local || db == dbPostgres {
+		if previous != nil && previous.Engine != nil {
+			engine, err = engineForState(previous, opts.engine)
+			if err == nil {
+				err = engine.probe()
+			}
+		} else {
+			engine, err = selectEngine(opts.engine)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Printf("ufab: using %s\n", engine.Name)
+	}
+	state := &instanceState{Name: name, Mode: mode, DB: db, Engine: engine, Port: svcPort, PGPort: pgPort}
+	if err := saveState(dir, state); err != nil {
+		return err
+	}
+	if opts.local {
+		return startLocal(dir, state, binPath, serviceDir)
+	}
+	image, err := ensureImage(engine, name, binPath, db)
+	if err != nil {
+		if previous != nil {
+			if restoreErr := saveState(dir, previous); restoreErr != nil {
+				return fmt.Errorf("%v; restore preserved state: %w", err, restoreErr)
+			}
+		} else if removeErr := os.Remove(filepath.Join(dir, "state.json")); removeErr != nil {
+			return fmt.Errorf("%v; remove unused state: %w", err, removeErr)
+		}
+		return err
+	}
+	return composeUp(engine, name, image, db, svcPort, pgPort)
 }
 
 // resolvePorts determines the host service port and (for postgres) the host
@@ -451,10 +547,27 @@ func resolvePorts(opts options, db dbKind) (svcPort, pgPort string, err error) {
 			if err != nil {
 				return "", "", err
 			}
+			if pgPort == svcPort {
+				port, err := strconv.Atoi(pgPort)
+				if err != nil {
+					return "", "", err
+				}
+				port++
+				if port > 65535 {
+					port = 1024
+				}
+				pgPort, err = findFreePort(strconv.Itoa(port))
+				if err != nil {
+					return "", "", err
+				}
+			}
 		}
 		return svcPort, pgPort, nil
 	}
 
+	if db == dbPostgres && svcPort == pgPort {
+		return "", "", fmt.Errorf("service and postgres ports must be different")
+	}
 	if !portAvailable(svcPort) {
 		return "", "", fmt.Errorf("port %s is already in use (use --auto-ports to pick a free one)", svcPort)
 	}
@@ -466,17 +579,17 @@ func resolvePorts(opts options, db dbKind) (svcPort, pgPort string, err error) {
 
 // ensureImage returns a prebuilt image from UFAB_IMAGE when set, otherwise it
 // builds one from the embedded Dockerfile.
-func ensureImage(name, binPath string, db dbKind) (string, error) {
+func ensureImage(engine *containerEngine, name, binPath string, db dbKind) (string, error) {
 	if img := os.Getenv("UFAB_IMAGE"); img != "" {
 		fmt.Printf("ufab: using image %s (UFAB_IMAGE)\n", img)
 		return img, nil
 	}
-	return buildImage(name, binPath, db)
+	return buildImage(engine, name, binPath, db)
 }
 
 // buildImage writes the embedded Dockerfile and the service binary into a temp
 // build context and builds the image, returning its tag.
-func buildImage(name, binPath string, db dbKind) (string, error) {
+func buildImage(engine *containerEngine, name, binPath string, db dbKind) (string, error) {
 	image := "ufab-" + strings.ToLower(name) + ":latest"
 
 	dockerfile := "Dockerfile." + string(db)
@@ -499,8 +612,8 @@ func buildImage(name, binPath string, db dbKind) (string, error) {
 	}
 
 	fmt.Printf("ufab: building image %s\n", image)
-	if err := runDocker("build", "-t", image, ctxDir); err != nil {
-		return "", fmt.Errorf("docker build failed: %w", err)
+	if err := engine.run("build", "-t", image, ctxDir); err != nil {
+		return "", fmt.Errorf("%s build failed: %w", engine.Name, err)
 	}
 	return image, nil
 }
@@ -508,7 +621,7 @@ func buildImage(name, binPath string, db dbKind) (string, error) {
 // composeUp renders the embedded compose file for the backend and brings the
 // stack up with `docker compose`. On any failure it tears down whatever it
 // started.
-func composeUp(name, image string, db dbKind, port, pgPort string) error {
+func composeUp(engine *containerEngine, name, image string, db dbKind, port, pgPort string) error {
 	composeFile, err := writeComposeFile(name, db)
 	if err != nil {
 		return err
@@ -516,13 +629,17 @@ func composeUp(name, image string, db dbKind, port, pgPort string) error {
 	project := sanitizeProject(name)
 	env := composeEnv(name, image, db, port, pgPort)
 
-	fmt.Printf("ufab: starting %s on port %s (docker compose)\n", name, port)
-	if err := runCompose(project, composeFile, env, "up", "-d"); err != nil {
-		composeDownQuiet(project, composeFile, env)
-		return fmt.Errorf("docker compose up failed: %w", err)
+	fmt.Printf("ufab: starting %s on port %s (%s compose)\n", name, port, engine.Name)
+	if err := engine.compose(project, composeFile, env, "up", "-d"); err != nil {
+		if cleanupErr := engine.compose(project, composeFile, env, "down"); cleanupErr != nil {
+			return fmt.Errorf("%s compose up failed: %v; cleanup failed: %w", engine.Name, err, cleanupErr)
+		}
+		return fmt.Errorf("%s compose up failed: %w", engine.Name, err)
 	}
-	if err := verifyRunning(name); err != nil {
-		composeDownQuiet(project, composeFile, env)
+	if err := verifyRunning(engine, name); err != nil {
+		if cleanupErr := engine.compose(project, composeFile, env, "down"); cleanupErr != nil {
+			return fmt.Errorf("%v; cleanup failed: %w", err, cleanupErr)
+		}
 		return err
 	}
 	fmt.Printf("ufab: started %s\n", name)
@@ -530,12 +647,6 @@ func composeUp(name, image string, db dbKind, port, pgPort string) error {
 		printPostgresInfo(name, pgPort)
 	}
 	return nil
-}
-
-// composeDownQuiet tears a partially started stack back down after a failure.
-func composeDownQuiet(project, composeFile string, env []string) {
-	fmt.Printf("ufab: cleaning up started containers\n")
-	_ = runCompose(project, composeFile, env, "down")
 }
 
 // printPostgresInfo prints the host-side postgres connection string so the user
@@ -562,11 +673,8 @@ func writeComposeFile(name string, db dbKind) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
 	path := filepath.Join(dir, "compose.yml")
-	if err := os.WriteFile(path, content, 0o644); err != nil {
+	if err := writeStateFile(dir, "compose.yml", content, 0o644); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -582,6 +690,7 @@ func composeEnv(name, image string, db dbKind, port, pgPort string) []string {
 		}
 	}
 	m["UFAB_NAME"] = name
+	m["UFAB_PROJECT"] = sanitizeProject(name)
 	m["UFAB_IMAGE"] = image
 	m["UFAB_PORT"] = port
 
@@ -590,7 +699,7 @@ func composeEnv(name, image string, db dbKind, port, pgPort string) []string {
 		m["UFAB_DATA_DIR"] = "/data"
 	case dbPostgres:
 		if m["UFAB_POSTGRES_IMAGE"] == "" {
-			m["UFAB_POSTGRES_IMAGE"] = "postgres:16-alpine"
+			m["UFAB_POSTGRES_IMAGE"] = "docker.io/library/postgres:16-alpine"
 		}
 		if m["UFAB_PG_USER"] == "" {
 			m["UFAB_PG_USER"] = "postgres"
@@ -619,16 +728,6 @@ func composeEnv(name, image string, db dbKind, port, pgPort string) []string {
 	return out
 }
 
-// runCompose runs `docker compose` for the given project and compose file.
-func runCompose(project, composeFile string, env []string, args ...string) error {
-	full := append([]string{"compose", "-p", project, "-f", composeFile}, args...)
-	cmd := exec.Command("docker", full...)
-	cmd.Env = env
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
-}
-
 // stateDir returns the per-service directory holding its compose file. It
 // honours UFAB_HOME, defaulting to ~/.ufab.
 func stateDir(name string) (string, error) {
@@ -640,17 +739,29 @@ func stateDir(name string) (string, error) {
 		}
 		base = filepath.Join(home, ".ufab")
 		current := filepath.Join(base, sanitizeProject(name))
+		if fileExists(filepath.Join(current, "state.json")) {
+			return current, nil
+		}
 		if _, err := os.Stat(filepath.Join(current, "compose.yml")); err == nil {
 			return current, nil
 		} else if !os.IsNotExist(err) {
 			return "", err
 		}
 		legacy := filepath.Join(home, ".fabrun", sanitizeProject(name))
+		if fileExists(filepath.Join(legacy, "state.json")) {
+			return legacy, nil
+		}
 		if _, err := os.Stat(filepath.Join(legacy, "compose.yml")); err == nil {
 			return legacy, nil
 		} else if !os.IsNotExist(err) {
 			return "", err
 		}
+	} else {
+		absolute, err := filepath.Abs(base)
+		if err != nil {
+			return "", fmt.Errorf("resolve UFAB_HOME: %w", err)
+		}
+		base = absolute
 	}
 	return filepath.Join(base, sanitizeProject(name)), nil
 }
@@ -671,15 +782,18 @@ func sanitizeProject(name string) string {
 
 // verifyRunning gives a freshly started container a moment to settle and fails
 // (dumping its logs) if it has already exited.
-func verifyRunning(name string) error {
+func verifyRunning(engine *containerEngine, name string) error {
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		running, exitCode, err := containerState(name)
+		running, exitCode, err := containerState(engine, name)
 		if err != nil {
 			return fmt.Errorf("could not inspect container %s: %w", name, err)
 		}
 		if !running {
-			logs := containerLogs(name)
+			logs, logErr := containerLogs(engine, name)
+			if logErr != nil {
+				return fmt.Errorf("container %s exited (code %d); retrieve logs: %w", name, exitCode, logErr)
+			}
 			return fmt.Errorf("container %s exited (code %d) right after start; logs:\n%s", name, exitCode, logs)
 		}
 		if time.Now().After(deadline) {
@@ -690,8 +804,8 @@ func verifyRunning(name string) error {
 }
 
 // containerState reports whether a container is running and its last exit code.
-func containerState(name string) (running bool, exitCode int, err error) {
-	out, err := exec.Command("docker", "inspect",
+func containerState(engine *containerEngine, name string) (running bool, exitCode int, err error) {
+	out, err := exec.Command(engine.Path, "inspect",
 		"-f", "{{.State.Running}} {{.State.ExitCode}}", name).Output()
 	if err != nil {
 		return false, 0, err
@@ -704,9 +818,12 @@ func containerState(name string) (running bool, exitCode int, err error) {
 }
 
 // containerLogs returns the tail of a container's logs for diagnostics.
-func containerLogs(name string) string {
-	out, _ := exec.Command("docker", "logs", "--tail", "50", name).CombinedOutput()
-	return strings.TrimRight(string(out), "\n")
+func containerLogs(engine *containerEngine, name string) (string, error) {
+	out, err := exec.Command(engine.Path, "logs", "--tail", "50", name).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%s logs failed: %w: %s", engine.Name, err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimRight(string(out), "\n"), nil
 }
 
 func runStop(opts options) error {
@@ -722,36 +839,80 @@ func runStop(opts options) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := lockInstance(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	state, err := loadState(dir, name)
+	if err != nil {
+		return err
+	}
+	if opts.deleteData && (state == nil || state.Mode != "local") {
+		return fmt.Errorf("--delete-data is only valid for a locally run service")
+	}
+	if state != nil && state.Mode == "local" {
+		return stopLocal(dir, state, opts)
+	}
 	composeFile := filepath.Join(dir, "compose.yml")
 
-	fmt.Printf("ufab: stopping %s (docker compose down)\n", name)
-
 	if fileExists(composeFile) {
+		engine, err := engineForState(state, opts.engine)
+		if err != nil {
+			return err
+		}
 		// Detect the backend from the stored compose file so compose can
 		// interpolate every variable without warnings.
-		data, _ := os.ReadFile(composeFile)
+		data, err := os.ReadFile(composeFile)
+		if err != nil {
+			return fmt.Errorf("read compose state: %w", err)
+		}
 		db := dbFromCompose(data)
 		image := os.Getenv("UFAB_IMAGE")
 		if image == "" {
 			image = "ufab-" + strings.ToLower(name) + ":latest"
 		}
-		env := composeEnv(name, image, db, servicePort, defaultPgPort)
+		port, pgPort := servicePort, defaultPgPort
+		if state != nil {
+			port, pgPort = state.Port, state.PGPort
+		}
+		env := composeEnv(name, image, db, port, pgPort)
 
 		args := []string{"down"}
 		if !opts.keepVolumes {
 			args = append(args, "--volumes")
 		}
-		if err := runCompose(project, composeFile, env, args...); err != nil {
-			return fmt.Errorf("docker compose down failed: %w", err)
+		fmt.Printf("ufab: stopping %s (%s compose down)\n", name, engine.Name)
+		if err := engine.compose(project, composeFile, env, args...); err != nil {
+			return fmt.Errorf("%s compose down failed: %w", engine.Name, err)
 		}
-		_ = os.RemoveAll(dir)
+		if opts.keepVolumes {
+			if state == nil {
+				state = &instanceState{Name: name, Mode: "container", DB: db, Engine: engine, Port: port, PGPort: pgPort}
+			}
+			state.Stopped = true
+			if err := saveState(dir, state); err != nil {
+				return fmt.Errorf("save preserved volume state: %w", err)
+			}
+			fmt.Printf("ufab: stopped %s; volumes were preserved\n", name)
+			return nil
+		}
+	} else if state != nil {
+		return fmt.Errorf("compose state is missing from %s; refusing to assume the service is stopped", dir)
 	} else {
-		// No stored compose file: tear down best-effort by container name.
-		removeContainer(name)
-		removeContainer(name + "-postgres")
-		if !opts.keepVolumes {
-			removeVolume(project + "_data")
+		engine, err := engineForState(nil, opts.engine)
+		if err != nil {
+			return err
 		}
+		if err := removeLegacyResources(engine, name, project, opts.keepVolumes); err != nil {
+			return err
+		}
+		if opts.keepVolumes {
+			fmt.Fprintln(os.Stderr, "ufab: warning: no saved state was available to record the engine for the preserved volume")
+		}
+	}
+	if err := removeStateFiles(dir); err != nil {
+		return err
 	}
 
 	if opts.keepVolumes {
@@ -765,9 +926,15 @@ func runStop(opts options) error {
 // --name, then UFAB_NAME, then the service binary's base name.
 func serviceName(opts options) (string, error) {
 	if opts.name != "" {
+		if sanitizeProject(opts.name) == "" {
+			return "", fmt.Errorf("invalid service name %q", opts.name)
+		}
 		return opts.name, nil
 	}
 	if v := os.Getenv("UFAB_NAME"); v != "" {
+		if sanitizeProject(v) == "" {
+			return "", fmt.Errorf("invalid service name %q", v)
+		}
 		return v, nil
 	}
 	binPath, _, err := resolveBinary(opts)
@@ -785,16 +952,43 @@ func runSQL(opts options, query string) error {
 	if err != nil {
 		return err
 	}
+	dir, err := stateDir(name)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockInstance(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	state, err := loadState(dir, name)
+	if err != nil {
+		return err
+	}
 	db := detectRunningDB(opts, name)
+	if state != nil {
+		if opts.dbForce != "" && opts.dbForce != state.DB {
+			return fmt.Errorf("requested database %s does not match saved database %s", opts.dbForce, state.DB)
+		}
+		db = state.DB
+		if state.Mode == "local" && db == dbSQLite {
+			return sqlLocalSQLite(dir, query, opts.verbose)
+		}
+	}
+	if db == dbFile {
+		return fmt.Errorf("%s uses file storage, which has no SQL database", name)
+	}
+	engine, err := engineForState(state, opts.engine)
+	if err != nil {
+		return err
+	}
 	project := sanitizeProject(name)
 
 	switch db {
 	case dbPostgres:
-		return sqlPostgres(name, project, query, opts.verbose)
-	case dbFile:
-		return fmt.Errorf("%s uses file storage, which has no SQL database; its data is in docker volume %s_data (at /data)", name, project)
+		return sqlPostgres(engine, name, query, opts.verbose)
 	}
-	return sqlSQLite(name, project, query, opts.verbose)
+	return sqlSQLite(engine, name, project, query, opts.verbose)
 }
 
 // dbFromCompose identifies the backend of a rendered (stored) compose file.
@@ -832,38 +1026,30 @@ func detectRunningDB(opts options, name string) dbKind {
 
 // sqlSQLite runs sqlite3 in a throwaway container that mounts the service's data
 // volume, pointing at the same db file the service uses.
-func sqlSQLite(name, project, query string, verbose bool) error {
+func sqlSQLite(engine *containerEngine, name, project, query string, verbose bool) error {
 	volume := project + "_data"
 	dbFile := fmt.Sprintf("/data/%s.db", name)
-	image := envOr("UFAB_SQLITE_IMAGE", "keinos/sqlite3")
+	image := envOr("UFAB_SQLITE_IMAGE", "docker.io/keinos/sqlite3:latest")
 	args := []string{"run", "--rm", "-i",
 		"-v", volume + ":/data",
 		"--entrypoint", "sqlite3",
 		image, dbFile, query}
 	if verbose {
 		fmt.Fprintf(os.Stderr, "ufab: sqlite query on %s (volume %s)\n", dbFile, volume)
-		fmt.Fprintf(os.Stderr, "+ %s\n", shellJoin("docker", args))
+		fmt.Fprintf(os.Stderr, "+ %s\n", shellJoin(engine.Name, args))
 	}
-	return runDocker(args...)
+	return engine.run(args...)
 }
 
-// sqlPostgres runs psql in a throwaway container attached to the service's
-// compose network, connecting to the postgres service by its compose hostname.
-func sqlPostgres(name, project, query string, verbose bool) error {
-	network := project + "_default"
-	user := envOr("UFAB_PG_USER", "postgres")
-	pass := envOr("UFAB_PG_PASSWORD", "postgres")
-	dbName := sanitizeDBName(name)
-	image := envOr("UFAB_POSTGRES_IMAGE", "postgres:16-alpine")
-	url := fmt.Sprintf("postgres://%s:%s@postgres:5432/%s?sslmode=disable", user, pass, dbName)
-	args := []string{"run", "--rm", "-i",
-		"--network", network,
-		image, "psql", url, "-c", query}
+// sqlPostgres runs psql in the existing postgres container.
+func sqlPostgres(engine *containerEngine, name, query string, verbose bool) error {
+	args := []string{"exec", "-i", name + "-postgres", "sh", "-c",
+		`PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"`, "ufab", query}
 	if verbose {
-		fmt.Fprintf(os.Stderr, "ufab: postgres query on db %s (network %s)\n", dbName, network)
-		fmt.Fprintf(os.Stderr, "+ %s\n", shellJoin("docker", args))
+		fmt.Fprintf(os.Stderr, "ufab: postgres query in %s-postgres\n", name)
+		fmt.Fprintf(os.Stderr, "+ %s\n", shellJoin(engine.Name, args))
 	}
-	return runDocker(args...)
+	return engine.run(args...)
 }
 
 // shellJoin renders a command and its arguments as a single copy-pasteable
@@ -891,26 +1077,6 @@ func shellQuote(s string) string {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}
 	return s
-}
-
-// ---- docker helpers ----
-
-func runDocker(args ...string) error {
-	cmd := exec.Command("docker", args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
-}
-
-// removeContainer stops and removes a container, ignoring errors (it may not
-// exist).
-func removeContainer(name string) {
-	_ = exec.Command("docker", "rm", "-f", name).Run()
-}
-
-// removeVolume removes a named docker volume, ignoring errors (it may not exist).
-func removeVolume(name string) {
-	_ = exec.Command("docker", "volume", "rm", name).Run()
 }
 
 // ---- small utilities ----

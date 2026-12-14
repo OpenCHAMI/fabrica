@@ -1,4 +1,7 @@
+# Copyright © 2026 OpenCHAMI a Series of LF Projects, LLC
+#
 # SPDX-License-Identifier: MIT
+#
 # Generic docker compose file for a Fabrica service backed by file storage.
 # Rendered and run by the `ufab` tool, which supplies the variables below.
 services:
@@ -14,3 +17,4 @@ services:
 
 volumes:
   data:
+    name: ${UFAB_PROJECT}_data

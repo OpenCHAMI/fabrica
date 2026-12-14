@@ -29,6 +29,7 @@ SPDX-License-Identifier: MIT
 | **[Getting Started Guide](docs/guides/getting-started.md)** | Step-by-step introduction to Fabrica |
 | **[Examples](examples/)** | Hands-on learning with real-world projects |
 | **[MCP Mode](docs/reference/mcp.md)** | Configure Fabrica as an MCP server for coding agents |
+| **[ufab](ufab/README.md)** | Run and test services locally or with Docker or Podman |
 
 
 Fabrica is a powerful code generation tool that accelerates API development by transforming simple Go struct definitions into complete, production-ready REST APIs. Define your resources once, and Fabrica generates everything you need: handlers, storage layers, clients, validation, OpenAPI documentation, and more.
