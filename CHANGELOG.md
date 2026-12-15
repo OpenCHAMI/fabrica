@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   See [Source annotations and dedicated Ent tables](docs/guides/storage.md#source-annotations-and-dedicated-ent-tables).
 - Dedicated Ent storage accepts `*bool` Spec fields, stored as nullable boolean columns so `nil`, `false` and `true` all round-trip.
   Previously generation failed for these fields.
+- Dedicated Ent storage accepts struct, pointer-to-struct, slice-of-struct, `any` and exported embedded struct Spec fields, each stored in its own JSON column.
+  REST JSON is unchanged, and `nil` leaves the column NULL. Previously generation failed for these fields.
+  See [Source annotations and dedicated Ent tables](docs/guides/storage.md#source-annotations-and-dedicated-ent-tables).
 
 ### Changed
 - **Behavior change for all regenerated services:** generated handlers now apply `features.validation` from `.fabrica.yaml` to optional Spec/Status tag checks and `CustomValidator` hooks.

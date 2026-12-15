@@ -5,6 +5,7 @@
 package codegen
 
 import (
+	"encoding/json"
 	"flag"
 	"go/parser"
 	"go/token"
@@ -331,6 +332,89 @@ func TestGenerateDedicatedSchemaRejectsPointerBoolNotNullAndDefault(t *testing.T
 			annots.Fields["Enabled"] = field
 
 			err := generateDedicatedSchemaError(t, &PointerBoolToken{}, "PointerBoolToken", annots)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+type JSONColumnAddress struct {
+	City string `json:"city"`
+}
+
+type JSONColumnExtras struct {
+	Tags []string `json:"tags,omitempty"`
+}
+
+type JSONColumnTokenSpec struct {
+	Name    string               `json:"name_value"`
+	Address JSONColumnAddress    `json:"address"`
+	Owner   *JSONColumnAddress   `json:"owner,omitempty"`
+	Ports   []JSONColumnAddress  `json:"ports"`
+	Refs    []*JSONColumnAddress `json:"refs"`
+	Extra   any                  `json:"extra"`
+	Count   json.Number          `json:"count"`
+	Raw     json.RawMessage      `json:"raw"`
+	JSONColumnExtras
+}
+
+type JSONColumnToken struct {
+	Spec JSONColumnTokenSpec
+}
+
+func TestGenerateDedicatedSchemaStoresCompositeTypesAsJSON(t *testing.T) {
+	annots := annotations.NewResourceAnnotations()
+	annots.IsResource = true
+	annots.StorageMode = annotations.StorageModeDedicated
+	annots.Fields["Name"] = annotations.NewFieldAnnotations("Name")
+	owner := annotations.NewFieldAnnotations("Owner")
+	owner.Immutable = true
+	annots.Fields["Owner"] = owner
+
+	got := string(generateDedicatedSchema(t, &JSONColumnToken{}, "JSONColumnToken", annots))
+	for _, want := range []string{
+		`field.JSON("address", json.RawMessage{})`,
+		`field.JSON("ports", json.RawMessage{})`,
+		`field.JSON("refs", json.RawMessage{})`,
+		`field.JSON("extra", json.RawMessage{})`,
+		`field.JSON("JSONColumnExtras", json.RawMessage{})`,
+		"field.JSON(\"owner\", json.RawMessage{}).\n\t\t\tImmutable().",
+		`field.String("count")`,
+		`field.Bytes("raw")`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated schema missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestGenerateDedicatedSchemaRejectsUnsupportedJSONColumnAnnotations(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		configure func(*annotations.ResourceAnnotations, *annotations.FieldAnnotations)
+		wantErr   string
+	}{
+		{"unique", func(_ *annotations.ResourceAnnotations, f *annotations.FieldAnnotations) { f.Unique = true }, "index and unique are not supported on JSON-stored fields"},
+		{"index", func(_ *annotations.ResourceAnnotations, f *annotations.FieldAnnotations) {
+			f.Index = &annotations.IndexConfig{Type: annotations.IndexTypeBTree}
+		}, "index and unique are not supported on JSON-stored fields"},
+		{"composite index", func(a *annotations.ResourceAnnotations, _ *annotations.FieldAnnotations) {
+			a.Indexes = []*annotations.CompositeIndex{{Fields: []string{"Name", "Address"}, Type: annotations.IndexTypeBTree}}
+		}, "index and unique are not supported on JSON-stored fields"},
+		{"default", func(_ *annotations.ResourceAnnotations, f *annotations.FieldAnnotations) { f.Default = "{}" }, "default is not supported on JSON-stored fields"},
+		{"notnull", func(_ *annotations.ResourceAnnotations, f *annotations.FieldAnnotations) { f.NotNull = true }, "notnull is not supported on JSON-stored fields"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			annots := annotations.NewResourceAnnotations()
+			annots.IsResource = true
+			annots.StorageMode = annotations.StorageModeDedicated
+			annots.Fields["Name"] = annotations.NewFieldAnnotations("Name")
+			field := annotations.NewFieldAnnotations("Address")
+			tt.configure(annots, field)
+			annots.Fields["Address"] = field
+
+			err := generateDedicatedSchemaError(t, &JSONColumnToken{}, "JSONColumnToken", annots)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
 			}

@@ -911,6 +911,9 @@ func entTypeForReflect(t reflect.Type) string {
 	if t.Kind() == reflect.Pointer && t.Elem() == reflect.TypeOf(false) {
 		return "bool_ptr"
 	}
+	if isJSONColumnType(t) {
+		return "json"
+	}
 	if t.Kind() == reflect.Slice {
 		switch {
 		case t.Elem() == reflect.TypeOf(byte(0)):
@@ -939,6 +942,32 @@ func entTypeForReflect(t reflect.Type) string {
 		return "float64"
 	default:
 		return ""
+	}
+}
+
+// isJSONColumnType reports whether a dedicated Spec field is stored as a JSON
+// column: a struct (including an embedded one), a pointer to a struct, a slice
+// of structs or struct pointers, or an empty interface. time.Time has its own
+// column types and is excluded.
+func isJSONColumnType(t reflect.Type) bool {
+	isStruct := func(t reflect.Type) bool {
+		return t.Kind() == reflect.Struct && t != reflect.TypeOf(time.Time{})
+	}
+	switch t.Kind() {
+	case reflect.Interface:
+		return t.NumMethod() == 0
+	case reflect.Struct:
+		return isStruct(t)
+	case reflect.Pointer:
+		return isStruct(t.Elem())
+	case reflect.Slice:
+		elem := t.Elem()
+		if elem.Kind() == reflect.Pointer {
+			elem = elem.Elem()
+		}
+		return isStruct(elem)
+	default:
+		return false
 	}
 }
 
@@ -1993,9 +2022,13 @@ func (g *Generator) GenerateEntSchemas() error {
 
 func (g *Generator) validateDedicatedEntResource(resource ResourceMetadata) error {
 	annots := resource.Annotations
+	jsonFields := make(map[string]bool)
 	for _, field := range normalizeSpecFields(resource.SpecFields) {
 		if field.EntType == "" {
 			return fmt.Errorf("resource %s field %s: unsupported dedicated Ent field type %q", resource.Name, field.Name, field.Type)
+		}
+		if field.EntType == "json" {
+			jsonFields[field.Name] = true
 		}
 		if annots.SpecFields != nil {
 			annots.SpecFields[field.Name] = true
@@ -2011,6 +2044,17 @@ func (g *Generator) validateDedicatedEntResource(resource ResourceMetadata) erro
 		if field.EntType == "bool_ptr" && fieldAnnots.Default != "" {
 			return fmt.Errorf("resource %s field %s: default is not supported on pointer fields", resource.Name, field.Name)
 		}
+		if field.EntType == "json" {
+			switch {
+			case fieldAnnots.Unique || fieldAnnots.Index != nil:
+				return fmt.Errorf("resource %s field %s: index and unique are not supported on JSON-stored fields", resource.Name, field.Name)
+			case fieldAnnots.Default != "":
+				return fmt.Errorf("resource %s field %s: default is not supported on JSON-stored fields", resource.Name, field.Name)
+			// A nil value clears the column, which NOT NULL would reject.
+			case fieldAnnots.NotNull:
+				return fmt.Errorf("resource %s field %s: notnull is not supported on JSON-stored fields", resource.Name, field.Name)
+			}
+		}
 		if fieldAnnots.FieldType == "" {
 			fieldAnnots.FieldType = field.Type
 		}
@@ -2023,6 +2067,17 @@ func (g *Generator) validateDedicatedEntResource(resource ResourceMetadata) erro
 		case annotations.StorageTypeHashed:
 			if fieldAnnots.Storage.Hash != nil && fieldAnnots.Storage.Hash.Algorithm == annotations.HashAlgorithmArgon2 {
 				return fmt.Errorf("resource %s field %s: argon2 hashing is not emitted yet", resource.Name, field.Name)
+			}
+		}
+	}
+
+	for _, index := range annots.Indexes {
+		if index == nil {
+			continue
+		}
+		for _, name := range index.Fields {
+			if jsonFields[name] {
+				return fmt.Errorf("resource %s field %s: index and unique are not supported on JSON-stored fields", resource.Name, name)
 			}
 		}
 	}

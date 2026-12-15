@@ -243,6 +243,31 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+// specJSON returns the Spec as REST JSON would encode it. Timestamps are
+// dropped because SQLite may return them in a different location.
+func specJSON(t *testing.T, spec testfixtures.MappedTokenSpec) map[string]any {
+	t.Helper()
+	data, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatalf("marshal spec: %v", err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatalf("unmarshal spec: %v", err)
+	}
+	for _, key := range []string{"creation_instant", "expiry_instant", "replay_attempts"} {
+		delete(out, key)
+	}
+	return out
+}
+
+func assertSpecJSON(t *testing.T, stage string, got, want testfixtures.MappedTokenSpec) {
+	t.Helper()
+	if g, w := specJSON(t, got), specJSON(t, want); !reflect.DeepEqual(g, w) {
+		t.Fatalf("%s spec JSON = %#v, want %#v", stage, g, w)
+	}
+}
+
 func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	client, err := ent.Open("sqlite3", "file:ent?mode=memory&cache=shared&_fk=1")
@@ -282,6 +307,17 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 			Fingerprint:    []byte{1, 2, 3, 4},
 			ReplayAttempts: replayAttempts,
 			Labels:         map[string]string{"env": "test"},
+			Location:       testfixtures.MappedPort{Name: "rack-1", Number: 4},
+			Owner:          &testfixtures.MappedPort{Name: "owner"},
+			Ports:          []testfixtures.MappedPort{},
+			PortRefs:       []*testfixtures.MappedPort{{Name: "ref", Number: 2}, nil},
+			Extra:          map[string]any{"mode": "auto", "sizes": []any{float64(1), true}},
+			Count:          json.Number("12345678901234567890"),
+			Raw:            json.RawMessage(` + "`" + `{"vendor":"x","list":[1,2]}` + "`" + `),
+			MappedExtras: testfixtures.MappedExtras{
+				Notes:   []string{"a", "b"},
+				Primary: &testfixtures.MappedPort{Name: "eth0"},
+			},
 		},
 	}
 
@@ -330,12 +366,20 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(got.Spec.Labels, token.Spec.Labels) {
 		t.Fatalf("roundtrip labels = %#v, want %#v", got.Spec.Labels, token.Spec.Labels)
 	}
+	assertSpecJSON(t, "created", got.Spec, token.Spec)
+	if got.Spec.Ports == nil {
+		t.Fatal("empty Ports came back nil; REST JSON would change from [] to null")
+	}
 
 	updatedConsumedAt := consumedAt.Add(time.Hour)
 	token.Spec.TTL = 5 * time.Minute
 	token.Spec.ConsumedAt = &updatedConsumedAt
 	enabled := true
 	token.Spec.Enabled = &enabled
+	token.Spec.Location.Name = "rack-2"
+	token.Spec.Ports = append(token.Spec.Ports, testfixtures.MappedPort{Name: "p1", Number: 1})
+	token.Spec.Extra = "now a string"
+	token.Spec.Notes = nil
 	update := client.MappedToken.UpdateOneID(entity.ID)
 	if err := UpdateMappedTokenFromResource(ctx, update, token); err != nil {
 		t.Fatalf("UpdateMappedTokenFromResource: %v", err)
@@ -356,9 +400,20 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if updated.Enabled == nil || !*updated.Enabled {
 		t.Fatalf("updated Enabled = %v, want pointer to true", updated.Enabled)
 	}
+	updatedResource, err := FromEntMappedToken(ctx, updated)
+	if err != nil {
+		t.Fatalf("FromEntMappedToken updated: %v", err)
+	}
+	assertSpecJSON(t, "updated", updatedResource.Spec, token.Spec)
 
 	token.Spec.ConsumedAt = nil
 	token.Spec.Enabled = nil
+	token.Spec.Owner = nil
+	token.Spec.Ports = nil
+	token.Spec.PortRefs = nil
+	token.Spec.Extra = nil
+	token.Spec.Raw = nil
+	token.Spec.MappedExtras = testfixtures.MappedExtras{}
 	update = client.MappedToken.UpdateOneID(entity.ID)
 	if err := UpdateMappedTokenFromResource(ctx, update, token); err != nil {
 		t.Fatalf("UpdateMappedTokenFromResource clear consumed at: %v", err)
@@ -379,6 +434,10 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	}
 	if clearedResource.Spec.Enabled != nil {
 		t.Fatalf("cleared Enabled = %v, want nil", *clearedResource.Spec.Enabled)
+	}
+	assertSpecJSON(t, "cleared", clearedResource.Spec, token.Spec)
+	if len(cleared.Owner) != 0 || len(cleared.Ports) != 0 || len(cleared.Extra) != 0 {
+		t.Fatalf("cleared JSON columns still set: owner=%s ports=%s extra=%s", cleared.Owner, cleared.Ports, cleared.Extra)
 	}
 }
 

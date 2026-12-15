@@ -965,6 +965,10 @@ constructor:
 | `[]byte` | `field.Bytes` | |
 | `[]time.Time` | `field.JSON(name, []time.Time{})` | |
 | `map[string]string` | `field.JSON(name, map[string]string{})` | |
+| `json.Number` | `field.String` | Stored as its exact text |
+| `json.RawMessage` | `field.Bytes` | Stored as the raw JSON bytes |
+| struct, `*struct`, `[]struct`, `[]*struct`, `any` (`interface{}`) | `field.JSON(name, json.RawMessage{})` | The adapter encodes and decodes the Go value with `encoding/json`, so REST JSON is unchanged. `nil` leaves the column NULL, so `null` and `[]` stay distinct. `index`, `unique`, composite indexes, `default` and `notnull` are rejected |
+| exported embedded struct | `field.JSON(name, json.RawMessage{})` | Stored in one column named after the type; its fields stay promoted in REST JSON. Unexported embedded structs are skipped, so their fields are not stored |
 | anything else | rejected during generation | Add an explicit mapping before using dedicated storage |
 
 ### Unmapped types fail closed

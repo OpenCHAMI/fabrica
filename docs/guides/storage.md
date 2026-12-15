@@ -484,6 +484,16 @@ Ent identifiers. Non-ASCII names are
 rejected because Ent v0.14.6's identifier capitalization cannot handle them
 reliably. Snake case and camel case names are supported.
 
+Spec fields that are structs, pointers to structs, slices of structs or
+struct pointers, `any`, or exported embedded structs are each stored in their
+own JSON column. The generated adapter encodes and decodes them with
+`encoding/json`, so REST JSON is unchanged; `nil` leaves the column NULL, so
+`null` and `[]` stay distinct. These columns cannot be indexed or made unique
+and do not accept `default` or `notnull`. An embedded struct's column is named
+after its type, while its fields stay promoted in REST JSON. Unexported
+embedded structs are skipped and their fields are not stored, so export them.
+See the type mapping table in `pkg/annotations/README.md` for every type.
+
 Dedicated tables keep Spec values in their flattened columns and store the
 remaining API envelope in an optional JSON `envelope` column. This preserves
 status, labels, annotations and legacy envelope fields across round trips.

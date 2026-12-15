@@ -46,7 +46,14 @@ func ToEnt{{.Name}}(ctx context.Context, client *ent.Client, resource *{{.Packag
 	{{range .SpecFields}}
 	{{$fieldAnnots := index $.Annotations.Fields .Name}}
 	{{$specExpr := printf "resource.Spec.%s" .Name}}
-	{{if $fieldAnnots}}
+	{{if eq .EntType "json"}}
+	// {{.Name}} is stored as JSON; a nil value leaves the column unset.
+	if raw, err := json.Marshal(resource.Spec.{{.Name}}); err != nil {
+		return nil, fmt.Errorf("encode {{$.Name}} spec field {{.Name}}: %w", err)
+	} else if string(raw) != "null" {
+		create = create.Set{{entFieldName .}}(raw)
+	}
+	{{else if $fieldAnnots}}
 	{{if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 	// {{.Name}} field will be hashed by Ent hook
     {{if .Required}}create = create.Set{{entFieldName .}}(resource.Spec.{{.Name}}){{else}}
@@ -130,7 +137,8 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 	resource.Spec = {{.PackageAlias}}.{{.Name}}Spec{
 		{{range .SpecFields}}
 		{{$fieldAnnots := index $.Annotations.Fields .Name}}
-		{{if $fieldAnnots}}
+		{{if eq .EntType "json"}}
+		{{else if $fieldAnnots}}
 		{{if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 		// {{.Name}}: Hashed field - cannot retrieve plaintext
 		// Users must compare via bcrypt.CompareHashAndPassword
@@ -146,6 +154,15 @@ func FromEnt{{.Name}}(ctx context.Context, entity *ent.{{.Name}}) (*{{.PackageAl
 		{{end}}
 		{{end}}
 	}
+	{{range .SpecFields}}
+	{{if eq .EntType "json"}}
+	if len(entity.{{entFieldName .}}) > 0 {
+		if err := json.Unmarshal(entity.{{entFieldName .}}, &resource.Spec.{{.Name}}); err != nil {
+			return nil, fmt.Errorf("decode {{$.Name}} spec field {{.Name}}: %w", err)
+		}
+	}
+	{{end}}
+	{{end}}
 
 	return resource, nil
 }
@@ -168,6 +185,14 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 	{{if $fieldAnnots}}
 	{{if $fieldAnnots.Immutable}}
 	// {{.Name}} is immutable - skip update
+	{{else if eq .EntType "json"}}
+	if raw, err := json.Marshal(resource.Spec.{{.Name}}); err != nil {
+		return fmt.Errorf("encode {{$.Name}} spec field {{.Name}}: %w", err)
+	} else if string(raw) == "null" {
+		update = update.Clear{{entFieldName .}}()
+	} else {
+		update = update.Set{{entFieldName .}}(raw)
+	}
 	{{else if and $fieldAnnots.Storage (eq $fieldAnnots.Storage.Type "hashed")}}
 	// {{.Name}} field - hash update will be handled by Ent hook
 	if resource.Spec.{{.Name}} != "" {
@@ -186,7 +211,15 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 	{{end}}
 	{{else}}
 	// {{.Name}} (no immutability constraint)
-	{{if entNillable .}}
+	{{if eq .EntType "json"}}
+	if raw, err := json.Marshal(resource.Spec.{{.Name}}); err != nil {
+		return fmt.Errorf("encode {{$.Name}} spec field {{.Name}}: %w", err)
+	} else if string(raw) == "null" {
+		update = update.Clear{{entFieldName .}}()
+	} else {
+		update = update.Set{{entFieldName .}}(raw)
+	}
+	{{else if entNillable .}}
 	if resource.Spec.{{.Name}} == nil {
 		update = update.Clear{{entFieldName .}}()
 	} else {

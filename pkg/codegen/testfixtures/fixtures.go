@@ -6,6 +6,7 @@
 package testfixtures
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/openchami/fabrica/pkg/resource"
@@ -15,6 +16,19 @@ import (
 type MappedToken struct {
 	resource.Resource
 	Spec MappedTokenSpec `json:"spec"`
+}
+
+// MappedPort is a nested struct stored in a dedicated JSON column.
+type MappedPort struct {
+	Name   string `json:"name"`
+	Number int    `json:"number,omitempty"`
+}
+
+// MappedExtras is embedded in MappedTokenSpec, so its fields are promoted to
+// the top level of the Spec's JSON.
+type MappedExtras struct {
+	Notes   []string    `json:"notes,omitempty"`
+	Primary *MappedPort `json:"primary,omitempty"`
 }
 
 // MappedTokenSpec contains the supported mapped field type matrix.
@@ -32,6 +46,14 @@ type MappedTokenSpec struct {
 	Fingerprint    []byte            `json:"fingerprint"`
 	ReplayAttempts []time.Time       `json:"replay_attempts"`
 	Labels         map[string]string `json:"labels"`
+	Location       MappedPort        `json:"location"`
+	Owner          *MappedPort       `json:"owner"`
+	Ports          []MappedPort      `json:"ports"`
+	PortRefs       []*MappedPort     `json:"port_refs,omitempty"`
+	Extra          any               `json:"extra"`
+	Count          json.Number       `json:"count,omitempty"`
+	Raw            json.RawMessage   `json:"raw,omitempty"`
+	MappedExtras
 }
 
 // AliasSubject is a named string fixture for adapter conversion tests.

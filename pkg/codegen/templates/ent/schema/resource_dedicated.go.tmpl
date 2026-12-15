@@ -305,6 +305,15 @@ func ({{.Name}}) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("{{.Name}}"),
+		{{- else if eq .EntType "json" }}
+		// Stored as JSON; the adapter encodes and decodes the Go value, and a
+		// nil value leaves the column NULL.
+		field.JSON("{{.EntName}}", json.RawMessage{}).
+			{{- if $fieldAnnots.Immutable }}
+			Immutable().
+			{{- end }}
+			Optional().
+			Comment("{{.Name}}"),
 		{{- else if eq .EntType "strings" }}
 		field.Strings("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
@@ -419,6 +428,12 @@ func ({{.Name}}) Fields() []ent.Field {
 		field.Bool("{{.EntName}}").
 			Optional().
 			Nillable().
+			Comment("{{.Name}}"),
+		{{- else if eq .EntType "json" }}
+		// Stored as JSON; the adapter encodes and decodes the Go value, and a
+		// nil value leaves the column NULL.
+		field.JSON("{{.EntName}}", json.RawMessage{}).
+			Optional().
 			Comment("{{.Name}}"),
 		{{- else if eq .EntType "strings" }}
 		field.Strings("{{.EntName}}").
