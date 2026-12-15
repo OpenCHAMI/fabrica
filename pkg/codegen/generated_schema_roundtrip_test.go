@@ -47,6 +47,7 @@ type RoundTripSpec struct {
 	TTL            time.Duration     `json:"ttl"`
 	IssuedAt       time.Time         `json:"issued_at" validate:"required"`
 	ConsumedAt     *time.Time        `json:"consumed_at"`
+	Enabled        *bool             `json:"enabled"`
 	Scopes         []string          `json:"scopes"`
 	Fingerprint    []byte            `json:"fingerprint"`
 	ReplayAttempts []time.Time       `json:"replay_attempts"`
@@ -81,6 +82,13 @@ import (
 func sha256Hex(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
+}
+
+func boolPtr(value *bool) string {
+	if value == nil {
+		return "nil"
+	}
+	return fmt.Sprint(*value)
 }
 
 func main() {
@@ -173,6 +181,27 @@ func main() {
 	check("ptr-set", upd.ConsumedAt != nil && upd.ConsumedAt.UTC().Equal(consumed), fmt.Sprint(upd.ConsumedAt))
 	check("hash-untouched", upd.Secret == beforeUnrelatedUpdate, upd.Secret)
 
+	check("bool-ptr-nil", got.Enabled == nil, boolPtr(got.Enabled))
+	for _, want := range []bool{false, true} {
+		upd, err = upd.Update().SetEnabled(want).Save(ctx)
+		if err != nil {
+			log.Fatalf("UPDATE BOOL POINTER FAILED: %v", err)
+		}
+		reread, err := client.RoundTrip.Get(ctx, created.ID)
+		if err != nil {
+			log.Fatalf("READ BOOL POINTER FAILED: %v", err)
+		}
+		check(fmt.Sprintf("bool-ptr-%t", want), reread.Enabled != nil && *reread.Enabled == want, boolPtr(reread.Enabled))
+	}
+	if _, err := upd.Update().ClearEnabled().Save(ctx); err != nil {
+		log.Fatalf("CLEAR BOOL POINTER FAILED: %v", err)
+	}
+	cleared, err := client.RoundTrip.Get(ctx, created.ID)
+	if err != nil {
+		log.Fatalf("READ CLEARED BOOL POINTER FAILED: %v", err)
+	}
+	check("bool-ptr-clear", cleared.Enabled == nil, boolPtr(cleared.Enabled))
+
 	if fail > 0 {
 		log.Fatalf("%d field(s) did not round-trip", fail)
 	}
@@ -246,6 +275,10 @@ func TestGeneratedSchemaRoundTripsThroughEnt(t *testing.T) {
 	issued := annotations.NewFieldAnnotations("IssuedAt")
 	issued.Immutable = true
 	annots.Fields["IssuedAt"] = issued
+
+	// Annotated without options, so the annotated template branch emits the
+	// pointer bool; the golden type-mapping test covers the unannotated branch.
+	annots.Fields["Enabled"] = annotations.NewFieldAnnotations("Enabled")
 
 	annots.Indexes = []*annotations.CompositeIndex{
 		{Fields: []string{"Subject", "SequenceNumber"}, Name: "idx_subject_seq", Type: annotations.IndexTypeBTree},

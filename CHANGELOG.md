@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dedicated Ent storage accepts Spec fields whose JSON names collide with metadata columns or Ent's built-in ID, such as `ID`, `Name` or `kind`.
   Their columns get a `spec_` prefix; REST JSON is unchanged. Previously generation failed for these fields.
   See [Source annotations and dedicated Ent tables](docs/guides/storage.md#source-annotations-and-dedicated-ent-tables).
+- Dedicated Ent storage accepts `*bool` Spec fields, stored as nullable boolean columns so `nil`, `false` and `true` all round-trip.
+  Previously generation failed for these fields.
 
 ### Changed
 - **Behavior change for all regenerated services:** generated handlers now apply `features.validation` from `.fabrica.yaml` to optional Spec/Status tag checks and `CustomValidator` hooks.

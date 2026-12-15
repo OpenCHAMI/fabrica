@@ -277,6 +277,7 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 			TTL:            90 * time.Second,
 			IssuedAt:       issuedAt,
 			ConsumedAt:     &consumedAt,
+			Enabled:        new(bool),
 			Scopes:         []string{"read", "write"},
 			Fingerprint:    []byte{1, 2, 3, 4},
 			ReplayAttempts: replayAttempts,
@@ -314,6 +315,9 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if got.Spec.ConsumedAt == nil || !got.Spec.ConsumedAt.Equal(consumedAt) {
 		t.Fatalf("roundtrip ConsumedAt = %v, want %v", got.Spec.ConsumedAt, consumedAt)
 	}
+	if got.Spec.Enabled == nil || *got.Spec.Enabled {
+		t.Fatalf("roundtrip Enabled = %v, want pointer to false", got.Spec.Enabled)
+	}
 	if !reflect.DeepEqual(got.Spec.Scopes, token.Spec.Scopes) {
 		t.Fatalf("roundtrip scopes = %#v, want %#v", got.Spec.Scopes, token.Spec.Scopes)
 	}
@@ -330,6 +334,8 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	updatedConsumedAt := consumedAt.Add(time.Hour)
 	token.Spec.TTL = 5 * time.Minute
 	token.Spec.ConsumedAt = &updatedConsumedAt
+	enabled := true
+	token.Spec.Enabled = &enabled
 	update := client.MappedToken.UpdateOneID(entity.ID)
 	if err := UpdateMappedTokenFromResource(ctx, update, token); err != nil {
 		t.Fatalf("UpdateMappedTokenFromResource: %v", err)
@@ -347,8 +353,12 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	if updated.ExpiryInstant == nil || !updated.ExpiryInstant.Equal(updatedConsumedAt) {
 		t.Fatalf("updated ConsumedAt = %v, want %v", updated.ExpiryInstant, updatedConsumedAt)
 	}
+	if updated.Enabled == nil || !*updated.Enabled {
+		t.Fatalf("updated Enabled = %v, want pointer to true", updated.Enabled)
+	}
 
 	token.Spec.ConsumedAt = nil
+	token.Spec.Enabled = nil
 	update = client.MappedToken.UpdateOneID(entity.ID)
 	if err := UpdateMappedTokenFromResource(ctx, update, token); err != nil {
 		t.Fatalf("UpdateMappedTokenFromResource clear consumed at: %v", err)
@@ -362,6 +372,13 @@ func TestGeneratedDedicatedAdapterMappedTypesRoundTrip(t *testing.T) {
 	}
 	if cleared.ExpiryInstant != nil {
 		t.Fatalf("cleared ConsumedAt = %v, want nil", cleared.ExpiryInstant)
+	}
+	clearedResource, err := FromEntMappedToken(ctx, cleared)
+	if err != nil {
+		t.Fatalf("FromEntMappedToken cleared: %v", err)
+	}
+	if clearedResource.Spec.Enabled != nil {
+		t.Fatalf("cleared Enabled = %v, want nil", *clearedResource.Spec.Enabled)
 	}
 }
 

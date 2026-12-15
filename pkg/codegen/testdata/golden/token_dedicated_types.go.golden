@@ -106,6 +106,13 @@ func (TypedToken) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("ConsumedAt"),
+		// Field Enabled has no annotations
+		// Pointer field: nullable, and Nillable so a NULL round-trips back to
+		// nil rather than false.
+		field.Bool("enabled").
+			Optional().
+			Nillable().
+			Comment("Enabled"),
 
 		// Field: Scopes
 		// Standard field (no special storage)

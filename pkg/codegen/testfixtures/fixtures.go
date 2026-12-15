@@ -27,6 +27,7 @@ type MappedTokenSpec struct {
 	TTL            time.Duration     `json:"ttl"`
 	IssuedAt       time.Time         `json:"creation_instant" validate:"required"`
 	ConsumedAt     *time.Time        `json:"expiry_instant"`
+	Enabled        *bool             `json:"enabled"`
 	Scopes         []string          `json:"scopes"`
 	Fingerprint    []byte            `json:"fingerprint"`
 	ReplayAttempts []time.Time       `json:"replay_attempts"`

@@ -488,8 +488,14 @@ func entFieldName(field SpecField) string {
 	return entGoName(entColumnName(field))
 }
 
+// entNillable reports whether a field is a Go pointer stored in an Optional,
+// Nillable Ent column, so nil round-trips as NULL rather than a zero value.
+func entNillable(field SpecField) bool {
+	return field.EntType == "time_ptr" || field.EntType == "bool_ptr"
+}
+
 func entSetter(field SpecField) string {
-	if field.EntType == "time_ptr" {
+	if entNillable(field) {
 		return "SetNillable" + entFieldName(field)
 	}
 	return "Set" + entFieldName(field)
@@ -567,7 +573,7 @@ func optionalSpecCondition(field SpecField, expr string) string {
 		return expr
 	case "time":
 		return "!" + expr + ".IsZero()"
-	case "time_ptr", "strings", "bytes", "time_slice", "string_map":
+	case "time_ptr", "bool_ptr", "strings", "bytes", "time_slice", "string_map":
 		return expr + " != nil"
 	default:
 		return "false"
@@ -902,6 +908,9 @@ func entTypeForReflect(t reflect.Type) string {
 	if t.Kind() == reflect.Pointer && t.Elem() == reflect.TypeOf(time.Time{}) {
 		return "time_ptr"
 	}
+	if t.Kind() == reflect.Pointer && t.Elem() == reflect.TypeOf(false) {
+		return "bool_ptr"
+	}
 	if t.Kind() == reflect.Slice {
 		switch {
 		case t.Elem() == reflect.TypeOf(byte(0)):
@@ -951,6 +960,8 @@ func entTypeForTypeString(typeName string) string {
 		return "time"
 	case "*time.Time":
 		return "time_ptr"
+	case "*bool":
+		return "bool_ptr"
 	case "[]string":
 		return "strings"
 	case "[]byte", "[]uint8":
@@ -1993,8 +2004,12 @@ func (g *Generator) validateDedicatedEntResource(resource ResourceMetadata) erro
 		if fieldAnnots == nil {
 			continue
 		}
-		if field.EntType == "time_ptr" && fieldAnnots.NotNull {
-			return fmt.Errorf("resource %s field %s: notnull is not supported on pointer time fields", resource.Name, field.Name)
+		if entNillable(field) && fieldAnnots.NotNull {
+			return fmt.Errorf("resource %s field %s: notnull is not supported on pointer fields", resource.Name, field.Name)
+		}
+		// A default would replace an omitted nil, so nil could not round-trip.
+		if field.EntType == "bool_ptr" && fieldAnnots.Default != "" {
+			return fmt.Errorf("resource %s field %s: default is not supported on pointer fields", resource.Name, field.Name)
 		}
 		if fieldAnnots.FieldType == "" {
 			fieldAnnots.FieldType = field.Type
@@ -2493,6 +2508,7 @@ var templateFuncs = template.FuncMap{
 		return strings.ToUpper(fmt.Sprint(indexType))
 	},
 	"entSetter":        entSetter,
+	"entNillable":      entNillable,
 	"entFieldName":     entFieldName,
 	"isDedicated":      isDedicatedResource,
 	"hasHashedStorage": hasHashedStorage,

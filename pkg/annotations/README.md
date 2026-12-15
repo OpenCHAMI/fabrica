@@ -957,6 +957,7 @@ constructor:
 | `int64` | `field.Int64` | |
 | `float64` | `field.Float` | |
 | `bool` | `field.Bool` | |
+| `*bool` | `field.Bool().Optional().Nillable()` | NULL round-trips to `nil`, distinct from `false`; `notnull` and `default` are rejected |
 | `time.Time` | `field.Time` | |
 | `*time.Time` | `field.Time().Optional().Nillable()` | NULL round-trips to `nil`, not the zero time |
 | `time.Duration` | `field.Int64` | **int64 nanoseconds**, matching Go's internal representation — exact round-trip, no implied unit |

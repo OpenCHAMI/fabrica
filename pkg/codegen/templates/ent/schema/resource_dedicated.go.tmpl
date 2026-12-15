@@ -295,6 +295,16 @@ func ({{.Name}}) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("{{.Name}}"),
+		{{- else if eq .EntType "bool_ptr" }}
+		// Pointer field: nullable regardless of annotations, and Nillable so a
+		// NULL round-trips back to nil rather than false.
+		field.Bool("{{.EntName}}").
+			{{- if $fieldAnnots.Immutable }}
+			Immutable().
+			{{- end }}
+			Optional().
+			Nillable().
+			Comment("{{.Name}}"),
 		{{- else if eq .EntType "strings" }}
 		field.Strings("{{.EntName}}").
 			{{- if $fieldAnnots.Immutable }}
@@ -400,6 +410,13 @@ func ({{.Name}}) Fields() []ent.Field {
 		// Pointer field: nullable, and Nillable so a NULL round-trips back to
 		// nil rather than the zero time.
 		field.Time("{{.EntName}}").
+			Optional().
+			Nillable().
+			Comment("{{.Name}}"),
+		{{- else if eq .EntType "bool_ptr" }}
+		// Pointer field: nullable, and Nillable so a NULL round-trips back to
+		// nil rather than false.
+		field.Bool("{{.EntName}}").
 			Optional().
 			Nillable().
 			Comment("{{.Name}}"),

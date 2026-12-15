@@ -175,7 +175,7 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
         if err!=nil {return err}
         if resource.Spec.{{.Name}} != old {update = update.Set{{entFieldName .}}(resource.Spec.{{.Name}})}
 	}
-	{{else if eq .EntType "time_ptr"}}
+	{{else if entNillable .}}
 	if resource.Spec.{{.Name}} == nil {
 		update = update.Clear{{entFieldName .}}()
 	} else {
@@ -186,7 +186,7 @@ func Update{{.Name}}FromResource(ctx context.Context, update *ent.{{.Name}}Updat
 	{{end}}
 	{{else}}
 	// {{.Name}} (no immutability constraint)
-	{{if eq .EntType "time_ptr"}}
+	{{if entNillable .}}
 	if resource.Spec.{{.Name}} == nil {
 		update = update.Clear{{entFieldName .}}()
 	} else {

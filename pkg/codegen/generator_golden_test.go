@@ -242,6 +242,7 @@ type TypedTokenSpec struct {
 	TTL            time.Duration     `json:"ttl"`
 	IssuedAt       time.Time         `json:"issued_at" validate:"required"`
 	ConsumedAt     *time.Time        `json:"consumed_at"`
+	Enabled        *bool             `json:"enabled"`
 	Scopes         []string          `json:"scopes"`
 	Fingerprint    []byte            `json:"fingerprint"`
 	ReplayAttempts []time.Time       `json:"replay_attempts"`
@@ -289,6 +290,7 @@ func TestGoldenDedicatedSchemaTypeMapping(t *testing.T) {
 		`field.Time("issued_at")`,
 		`field.Time("consumed_at")`,
 		`Nillable()`,
+		`field.Bool("enabled")`,
 		`field.Strings("scopes")`,
 		`field.Bytes("fingerprint")`,
 		`field.JSON("replay_attempts", []time.Time{})`,
@@ -301,6 +303,38 @@ func TestGoldenDedicatedSchemaTypeMapping(t *testing.T) {
 
 	if strings.Contains(string(got), `field.String("ttl")`) {
 		t.Error("time.Duration was emitted as a string column")
+	}
+}
+
+func TestGenerateDedicatedSchemaRejectsPointerBoolNotNullAndDefault(t *testing.T) {
+	type PointerBoolTokenSpec struct {
+		Enabled *bool `json:"enabled"`
+	}
+	type PointerBoolToken struct {
+		Spec PointerBoolTokenSpec
+	}
+
+	for _, tt := range []struct {
+		name      string
+		configure func(*annotations.FieldAnnotations)
+		wantErr   string
+	}{
+		{"notnull", func(f *annotations.FieldAnnotations) { f.NotNull = true }, "notnull is not supported on pointer fields"},
+		{"default", func(f *annotations.FieldAnnotations) { f.Default = "true" }, "default is not supported on pointer fields"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			annots := annotations.NewResourceAnnotations()
+			annots.IsResource = true
+			annots.StorageMode = annotations.StorageModeDedicated
+			field := annotations.NewFieldAnnotations("Enabled")
+			tt.configure(field)
+			annots.Fields["Enabled"] = field
+
+			err := generateDedicatedSchemaError(t, &PointerBoolToken{}, "PointerBoolToken", annots)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+			}
+		})
 	}
 }
 
