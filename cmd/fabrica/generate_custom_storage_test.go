@@ -31,6 +31,7 @@ func TestEnsureCustomStorageHasNoGeneratedArtifacts_AllowsProjectOwnedFilesAtGen
 		filepath.Join("internal", "storage", "storage_generated.go"): "package storage\n\nfunc LoadThing() {}\n",
 		filepath.Join("internal", "storage", "ent", "repository.go"): "package ent\n\nfunc OpenRepository() {}\n",
 		filepath.Join("cmd", "server", "export.go"):                  "package main\n\nfunc newExportCommand() {}\n",
+		filepath.Join("cmd", "server", "import.go"):                  "package main\n\nfunc newImportCommand() {}\n",
 	}
 
 	for rel, content := range projectFiles {
@@ -45,6 +46,12 @@ func TestEnsureCustomStorageHasNoGeneratedArtifacts_AllowsProjectOwnedFilesAtGen
 
 	if err := ensureCustomStorageHasNoGeneratedArtifacts(root); err != nil {
 		t.Fatalf("project-owned custom storage files rejected: %v", err)
+	}
+	for rel, want := range projectFiles {
+		got, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil || string(got) != want {
+			t.Fatalf("project-owned file %s changed: %v", rel, err)
+		}
 	}
 }
 

@@ -4,7 +4,7 @@
 
 module github.com/openchami/fabrica
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/cloudevents/sdk-go/v2 v2.16.2
