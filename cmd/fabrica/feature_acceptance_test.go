@@ -10,7 +10,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"go/ast"
 	"go/format"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +43,55 @@ type acceptanceProfile struct {
 	Metrics, Events, Reconcile, Auth, LegacyAuth, Conditional bool
 	Algorithm                                                 string
 	Workers, Minutes                                          int
+}
+
+func TestEntGeneratedFilesCarryOwnershipMarkers(t *testing.T) {
+	h := newFeatureAcceptance(t)
+	p := h.project(t, "ent-markers", "ent")
+	p.generate(t)
+
+	outputs := []string{
+		"cmd/server/export.go",
+		"cmd/server/import.go",
+		"internal/storage/ent_queries_generated.go",
+		"internal/storage/ent_transactions_generated.go",
+		"pkg/client/models_generated.go",
+	}
+	expected := make(map[string][]byte, len(outputs))
+	for _, rel := range outputs {
+		path := filepath.Join(p.dir, rel)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, data, parser.ParseComments|parser.PackageClauseOnly)
+		if err != nil || !ast.IsGenerated(file) || !isFabricaGeneratedFile(path) {
+			t.Fatalf("%s must have a standard Fabrica generated-code marker, parse error: %v", rel, err)
+		}
+		expected[rel] = data
+	}
+
+	// Simulate a service with existing unmarked import/export files.
+	for _, rel := range outputs[:2] {
+		_, body, found := bytes.Cut(expected[rel], []byte("\n\n"))
+		if !found {
+			t.Fatalf("%s is missing the blank line after the generated header", rel)
+		}
+		if err := os.WriteFile(filepath.Join(p.dir, rel), body, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for range 2 {
+		// Use the module-based runner with the fixture's local Fabrica replacement.
+		p.run(t, p.dir, true, nil, p.binary, "generate")
+		for _, rel := range outputs {
+			got, err := os.ReadFile(filepath.Join(p.dir, rel))
+			if err != nil || !bytes.Equal(got, expected[rel]) {
+				t.Fatalf("regeneration changed %s unexpectedly: %v", rel, err)
+			}
+		}
+	}
 }
 
 func newFeatureAcceptance(t *testing.T) *featureAcceptance {
