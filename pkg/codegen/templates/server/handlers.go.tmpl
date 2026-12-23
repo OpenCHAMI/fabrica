@@ -288,15 +288,11 @@ func Update{{.Name}}(w http.ResponseWriter, r *http.Request) {
 		if {{camelCase .Name}}.Metadata.Labels == nil {
 			{{camelCase .Name}}.Metadata.Labels = make(map[string]string)
 		}
-		for k, v := range req.Labels {
-			{{camelCase .Name}}.Metadata.Labels[k] = v
-		}
+		{{camelCase .Name}}.Metadata.Labels = req.Metadata.Labels
 		if {{camelCase .Name}}.Metadata.Annotations == nil {
 			{{camelCase .Name}}.Metadata.Annotations = make(map[string]string)
 		}
-		for k, v := range req.Annotations {
-			{{camelCase .Name}}.Metadata.Annotations[k] = v
-		}
+		{{camelCase .Name}}.Metadata.Annotations = req.Metadata.Annotations
 
 		// Update timestamp
 		{{camelCase .Name}}.Metadata.UpdatedAt = resourceTimestamp()
